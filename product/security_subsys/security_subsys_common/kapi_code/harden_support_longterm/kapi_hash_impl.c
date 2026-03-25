@@ -1,5 +1,5 @@
 /*
-  Copyright (c), 2001-2024, Shenshu Tech. Co., Ltd.
+  Copyright (c) 2026 Hisilicon (Shanghai) Technologies Co., Ltd.
  */
 #if defined(CONFIG_HASH_HARDEN_INTERFACE_SUPPORT)
 #include "kapi_hash_impl.h"
