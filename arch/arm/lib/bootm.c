@@ -37,6 +37,9 @@
 #include <asm/armv7.h>
 #endif
 #include <asm/setup.h>
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+#include "cmd_timestamp.h"
+#endif
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -197,8 +200,6 @@ __weak void board_prep_linux(bootm_headers_t *images) { }
 /* Subcommand: PREP */
 static void boot_prep_linux(bootm_headers_t *images)
 {
-	char *commandline = env_get("bootargs");
-
 	if (CONFIG_IS_ENABLED(OF_LIBFDT) && images->ft_len) {
 #ifdef CONFIG_OF_LIBFDT
 		debug("using: FDT\n");
@@ -211,8 +212,10 @@ static void boot_prep_linux(bootm_headers_t *images)
 		setup_start_tag(gd->bd);
 		if (BOOTM_ENABLE_SERIAL_TAG)
 			setup_serial_tag(&params);
-		if (BOOTM_ENABLE_CMDLINE_TAG)
+		if (BOOTM_ENABLE_CMDLINE_TAG) {
+			char *commandline = env_get("bootargs");
 			setup_commandline_tag(gd->bd, commandline);
+		}
 		if (BOOTM_ENABLE_REVISION_TAG)
 			setup_revision_tag(&params);
 		if (BOOTM_ENABLE_MEMORY_TAGS)
@@ -367,9 +370,15 @@ static void boot_jump_linux(bootm_headers_t *images, int flag)
 			armv7_init_nonsec();
 			secure_ram_addr(_do_nonsec_entry)(kernel_entry,
 							  0, machid, r2);
-		} else
+		} else {
+#endif
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+			timestamp_mark("bootm_end", __LINE__);
 #endif
 			kernel_entry(0, machid, r2);
+#ifdef CONFIG_ARMV7_NONSEC
+		}
+#endif
 	}
 #endif
 }

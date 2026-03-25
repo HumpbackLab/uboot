@@ -61,7 +61,7 @@ config TOOLS_FIT_VERBOSE
 	  Support verbose FIT output in the tools builds
 
 config TOOLS_MD5
-	def_bool y
+	def_bool y if !MINI_BOOT
 	help
 	  Enable MD5 support in the tools builds
 
@@ -71,22 +71,22 @@ config TOOLS_OF_LIBFDT
 	  Enable libfdt support in the tools builds
 
 config TOOLS_SHA1
-	def_bool y
+	def_bool y if !MINI_BOOT
 	help
 	  Enable SHA1 support in the tools builds
 
 config TOOLS_SHA256
-	def_bool y
+	def_bool y if !MINI_BOOT
 	help
 	  Enable SHA256 support in the tools builds
 
 config TOOLS_SHA384
-	def_bool y
+	def_bool y if !MINI_BOOT
 	help
 	  Enable SHA384 support in the tools builds
 
 config TOOLS_SHA512
-	def_bool y
+	def_bool y if !MINI_BOOT
 	help
 	  Enable SHA512 support in the tools builds
 

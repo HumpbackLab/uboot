@@ -21,6 +21,7 @@
 #include <linux/printk.h>
 #include <linux/psci.h>
 #include <asm/system.h>
+#include <dm/ofnode.h>
 
 #define DRIVER_NAME "psci"
 
@@ -97,6 +98,9 @@ static bool psci_is_system_reset2_supported(void)
 
 static int psci_bind(struct udevice *dev)
 {
+#if !defined(CONFIG_TARGET_HI3519DV500_FAMILY) && \
+	!defined(CONFIG_TARGET_HI3516CV610_FAMILY) && \
+	!defined(CONFIG_TARGET_HI3511CV100_FAMILY)
 	/* No SYSTEM_RESET support for PSCI 0.1 */
 	if (device_is_compatible(dev, "arm,psci-0.2") ||
 	    device_is_compatible(dev, "arm,psci-1.0")) {
@@ -108,7 +112,7 @@ static int psci_bind(struct udevice *dev)
 		if (ret)
 			pr_debug("PSCI System Reset was not bound.\n");
 	}
-
+#endif
 	return 0;
 }
 
@@ -121,7 +125,9 @@ static int psci_probe(struct udevice *dev)
 		return -EINVAL;
 #endif
 
-	method = ofnode_read_string(dev_ofnode(dev), "method");
+	//method = ofnode_read_string(dev_ofnode(dev), "method");
+	method = fdt_stringlist_get(gd->fdt_blob, dev_of_offset(dev), "method",
+				    0, NULL);
 	if (!method) {
 		pr_warn("missing \"method\" property\n");
 		return -ENXIO;

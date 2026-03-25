@@ -187,7 +187,11 @@ static uint mmc_mode2freq(struct mmc *mmc, enum bus_mode mode)
 		return freqs[mode];
 }
 
+#ifdef CONFIG_ARCH_BSP
+int mmc_select_mode(struct mmc *mmc, enum bus_mode mode)
+#else
 static int mmc_select_mode(struct mmc *mmc, enum bus_mode mode)
+#endif
 {
 	mmc->selected_mode = mode;
 	mmc->tran_speed = mmc_mode2freq(mmc, mode);
@@ -388,8 +392,22 @@ int mmc_send_tuning(struct mmc *mmc, u32 opcode, int *cmd_error)
 	data.flags = MMC_DATA_READ;
 
 	err = mmc_send_cmd(mmc, &cmd, &data);
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	if (err) {
+		/*
+		 * Send STOP command after tuning fail to stop transmission on card
+		 * we don't care if this STOP command fails or not
+		 */
+		cmd.cmdidx = MMC_CMD_STOP_TRANSMISSION;
+		cmd.cmdarg = 0;
+		cmd.resp_type = MMC_RSP_R1;
+		mmc_send_cmd(mmc, &cmd, NULL);
+		return err;
+	}
+#else
 	if (err)
 		return err;
+#endif
 
 	if (memcmp(data_buf, tuning_block_pattern, size))
 		return -EIO;
@@ -933,7 +951,11 @@ static int mmc_set_card_speed(struct mmc *mmc, enum bus_mode mode,
 	return 0;
 }
 
+#ifdef CONFIG_ARCH_BSP
+int mmc_get_capabilities(struct mmc *mmc)
+#else
 static int mmc_get_capabilities(struct mmc *mmc)
+#endif
 {
 	u8 *ext_csd = mmc->ext_csd;
 	char cardtype;
@@ -1569,6 +1591,10 @@ static inline int bus_width(uint cap)
 #ifdef MMC_SUPPORTS_TUNING
 static int mmc_execute_tuning(struct mmc *mmc, uint opcode)
 {
+#if CONFIG_ARCH_BSP
+	if (mmc->cfg->ops->execute_tuning)
+		return mmc->cfg->ops->execute_tuning(mmc, opcode);
+#endif
 	return -ENOTSUPP;
 }
 #endif
@@ -2021,6 +2047,13 @@ static int mmc_select_hs400(struct mmc *mmc)
 #if !CONFIG_IS_ENABLED(DM_MMC)
 static int mmc_set_enhanced_strobe(struct mmc *mmc)
 {
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+	if (mmc->cfg->ops && mmc->cfg->ops->set_enhanced_strobe) {
+		mmc->cfg->ops->set_enhanced_strobe(mmc);
+		return 0;
+	}
+#endif
+
 	return -ENOTSUPP;
 }
 #endif
@@ -2049,6 +2082,14 @@ static int mmc_select_hs400es(struct mmc *mmc)
 	if (err)
 		return err;
 
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	mmc->strobe_enhanced = 1;
+
+	if (mmc->cfg->ops->hs400_enable_es) {
+		mmc->cfg->ops->hs400_enable_es(mmc, true);
+		return 0;
+	}
+#endif
 	return mmc_set_enhanced_strobe(mmc);
 }
 #else
@@ -2064,7 +2105,11 @@ static int mmc_select_hs400es(struct mmc *mmc)
 	    ecbv++) \
 		if ((ddr == ecbv->is_ddr) && (caps & ecbv->cap))
 
+#ifdef CONFIG_ARCH_BSP
+int mmc_select_mode_and_width(struct mmc *mmc, uint card_caps)
+#else
 static int mmc_select_mode_and_width(struct mmc *mmc, uint card_caps)
+#endif
 {
 	int err = 0;
 	const struct mode_width_tuning *mwt;
@@ -2188,6 +2233,10 @@ static int mmc_select_mode_and_width(struct mmc *mmc, uint card_caps)
 			if (!err)
 				return 0;
 error:
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+			mmc->strobe_enhanced = 0;
+#endif
+
 			mmc_set_signal_voltage(mmc, old_voltage);
 			/* if an error occurred, revert to a safer bus mode */
 			mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
@@ -2207,7 +2256,11 @@ error:
 DEFINE_CACHE_ALIGN_BUFFER(u8, ext_csd_bkup, MMC_MAX_BLOCK_LEN);
 #endif
 
+#ifdef CONFIG_ARCH_BSP
+int mmc_startup_v4(struct mmc *mmc)
+#else
 static int mmc_startup_v4(struct mmc *mmc)
+#endif
 {
 	int err, i;
 	u64 capacity;

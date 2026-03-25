@@ -24,6 +24,7 @@
 #include <dm/platform_data/serial_pl01x.h>
 #include <linux/compiler.h>
 #include "serial_pl01x_internal.h"
+#include <usb.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -36,8 +37,27 @@ static struct pl01x_regs *base_regs __section(".data");
 
 #endif
 
+#ifdef CONFIG_BSP_DISABLE_CONSOLE
+static bool g_uart_fputc_en = false;
+#else
+static bool g_uart_fputc_en = true;
+#endif
+
+#if defined(CONFIG_ARCH_BSP)
+struct serial_baudinfo {
+	unsigned int clksel;
+	unsigned int baudrate;
+	unsigned int ibrd;
+	unsigned int fbrd;
+};
+#endif
+
 static int pl01x_putc(struct pl01x_regs *regs, char c)
 {
+	if (g_uart_fputc_en == false) {
+		return 0;
+	}
+
 	/* Wait until there is space in the FIFO */
 	if (readl(&regs->fr) & UART_PL01x_FR_TXFF)
 		return -EAGAIN;
@@ -186,6 +206,94 @@ static int pl01x_generic_setbrg(struct pl01x_regs *regs, enum pl01x_type type,
 	return 0;
 }
 
+#ifdef CONFIG_ARCH_BSP
+static int is_uart_download_process(void)
+{
+	unsigned int val;
+	val = readl(REG_SELF_BOOT_FALG);
+	return (val == SELF_BOOT_UART_NUDE || val == SELF_BOOT_UART_NO_NUDE);
+}
+#endif
+
+#ifdef CONFIG_ARCH_BSP
+struct serial_baudinfo baudinfo[] = {
+	{
+		.clksel = UART_CLK_SEL_24M,
+		.baudrate = 115200,
+		.ibrd = 0xd,
+		.fbrd = 0x1,
+	},
+	{
+		.clksel = UART_CLK_SEL_24M,
+		.baudrate = 230400,
+		.ibrd = 0x6,
+		.fbrd = 0x21,
+	},
+	{
+		.clksel = UART_CLK_SEL_24M,
+		.baudrate = 380400,
+		.ibrd = 0x3,
+		.fbrd = 0x3c,
+	},
+	{
+		.clksel = UART_CLK_SEL_24M,
+		.baudrate = 460800,
+		.ibrd = 0x3,
+		.fbrd = 0x10,
+	},
+	{
+		.clksel = UART_CLK_SEL_24M,
+		.baudrate = 921600,
+		.ibrd = 0x1,
+		.fbrd = 0x28,
+	},
+	{
+		.clksel = UART_CLK_SEL_50M,
+		.baudrate = 2000000,
+		.ibrd = 0x1,
+		.fbrd = 0x24,
+	},
+	{
+		.clksel = UART_CLK_SEL_50M,
+		.baudrate = 3000000,
+		.ibrd = 0x1,
+		.fbrd = 0x3,
+	},
+	{
+		.clksel = UART_CLK_SEL_100M,
+		.baudrate = 4000000,
+		.ibrd = 0x1,
+		.fbrd = 0x24,
+	},
+};
+#endif
+
+#ifdef CONFIG_ARCH_BSP
+static unsigned int get_serial_baudrate(struct pl01x_regs *regs)
+{
+	int i;
+	unsigned int baudrate;
+	unsigned int uart0_clk_sel;
+	unsigned int uart0_ibrd;
+	unsigned int uart0_fbrd;
+
+	uart0_ibrd = readl(&regs->pl011_ibrd);
+	uart0_fbrd = readl(&regs->pl011_fbrd);
+	uart0_clk_sel = readl(REG_UART0_CRG) & UART_CLK_SEL_MASK;
+
+	for (i = 0; i < sizeof(baudinfo)/sizeof(baudinfo[0]); i++) {
+		if (((uart0_clk_sel & baudinfo[i].clksel) == baudinfo[i].clksel)
+				&& (uart0_ibrd == baudinfo[i].ibrd)
+				&& (uart0_fbrd == baudinfo[i].fbrd)) {
+			baudrate = baudinfo[i].baudrate;
+			break;
+		}
+	}
+
+	return baudrate;
+}
+#endif
+
 #ifndef CONFIG_DM_SERIAL
 static void pl01x_serial_init_baud(int baudrate)
 {
@@ -196,6 +304,13 @@ static void pl01x_serial_init_baud(int baudrate)
 	clock = CONFIG_PL011_CLOCK;
 #endif
 	base_regs = (struct pl01x_regs *)port[CONFIG_CONS_INDEX];
+
+#ifdef CONFIG_ARCH_BSP
+	if (is_uart_download_process()) {
+		gd->baudrate = get_serial_baudrate(base_regs);
+		return;
+	}
+#endif
 
 	pl01x_generic_serial_init(base_regs, pl01x_type);
 	pl01x_generic_setbrg(base_regs, pl01x_type, clock, baudrate);
@@ -275,6 +390,17 @@ __weak struct serial_device *default_serial_console(void)
 }
 
 #endif /* nCONFIG_DM_SERIAL */
+
+void serial_puts_to_tool(const char *s)
+{
+#ifdef CONFIG_USB_GADGET
+	udc_puts(s);
+#endif
+	while (*s) {
+		while (pl01x_putc(base_regs, *s) == -EAGAIN);
+		s++;
+	}
+}
 
 #ifdef CONFIG_DM_SERIAL
 
@@ -428,3 +554,8 @@ static inline void _debug_uart_putc(int ch)
 DEBUG_UART_FUNCS
 
 #endif
+
+void serial_enable_output(bool is_enable)
+{
+	g_uart_fputc_en = is_enable;
+}

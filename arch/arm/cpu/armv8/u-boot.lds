@@ -98,7 +98,7 @@ SECTIONS
 
 	. = ALIGN(8);
 	.rodata : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.rodata*))) }
-
+	.hash : {*(.hash)}
 	. = ALIGN(8);
 	.data : {
 		*(.data*)

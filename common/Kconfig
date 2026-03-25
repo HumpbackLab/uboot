@@ -742,6 +742,7 @@ config SPL_HASH
 
 config TPL_HASH
 	bool # "Support hashing API (SHA1, SHA256, etc.)"
+	default n if VENDOR_MC
 	help
 	  This provides a way to hash data in memory using various supported
 	  algorithms (such as SHA1, MD5, CRC32). The API is defined in hash.h

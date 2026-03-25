@@ -305,7 +305,7 @@ int fdt_chosen(void *fdt)
 			return err;
 		}
 	}
-
+#ifndef CONFIG_MINI_BOOT
 	/* add u-boot version */
 	err = fdt_setprop(fdt, nodeoffset, "u-boot,version", PLAIN_VERSION,
 			  strlen(PLAIN_VERSION) + 1);
@@ -314,7 +314,7 @@ int fdt_chosen(void *fdt)
 		       fdt_strerror(err));
 		return err;
 	}
-
+#endif
 	return fdt_fixup_stdout(fdt, nodeoffset);
 }
 

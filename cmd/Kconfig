@@ -593,6 +593,12 @@ config CMD_NVEDIT_SELECT
 	help
 	  Select the compiled-in persistent storage of environment variables.
 
+config CMD_COPYENV
+	bool "copy env"
+	default n
+	help
+	  copy specified env to dst memory. such as: envcopy bootargs 0x80000020
+
 endmenu
 
 menu "Memory commands"
@@ -837,6 +843,12 @@ config CMD_STRINGS
 	  within the range are displayed. The minimum number of characters
 	  for a sequence to be considered a string can be provided.
 
+config CMD_DDR_TRAINING
+	bool "ddr training"
+	default y
+	help
+	  ddr training function
+
 endmenu
 
 menu "Compression commands"
@@ -868,6 +880,17 @@ config CMD_ZIP
 	select GZIP_COMPRESSED
 	help
 	  Compress a memory region with zlib deflate method.
+
+config CMD_CREAD
+	bool "Enable cycle read function"
+	help
+	 Enable the function for cycle read. 
+	 
+config CMD_UGZIP
+	bool "ugzip"
+	select HWDEC
+	help
+	  UnCompress a gzip file with hardware umcompress ip of chip.
 
 endmenu
 
@@ -1237,7 +1260,7 @@ config CMD_MUX
 config CMD_NAND
 	bool "nand"
 	default y if NAND_SUNXI
-	depends on MTD_RAW_NAND
+	depends on MTD_RAW_NAND || FMC_SPI_NAND  || FMC_NAND
 	help
 	  NAND support.
 
@@ -1363,7 +1386,7 @@ config CMD_SDRAM
 
 config CMD_SF
 	bool "sf"
-	depends on DM_SPI_FLASH || SPI_FLASH
+	depends on DM_SPI_FLASH || SPI_FLASH || FMC_SPI_NOR
 	default y if DM_SPI_FLASH
 	help
 	  SPI Flash support
@@ -2565,4 +2588,8 @@ config MMC_SPEED_MODE_SET
 	  and is indicated using the index from enum bus_mode in
 	  include/mmc.h. A speed mode can be set only if it has already
 	  been enabled in the device tree.
+
+if ARCH_BSP
+source "cmd/vendor/Kconfig"
+endif
 endmenu

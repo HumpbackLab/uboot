@@ -25,6 +25,7 @@
 #include <linux/err.h>
 #include <linux/types.h>
 #include <linux/string.h>
+#include "securec.h"
 
 /* we use this so that we can do without the ctype library */
 #define is_digit(c)	((c) >= '0' && (c) <= '9')
@@ -910,4 +911,22 @@ char *strmhz(char *buf, unsigned long hz)
 		sprintf(buf + l, ".%03ld", m);
 
 	return buf;
+}
+
+char *ultohstr(unsigned long long size)
+{
+	int ix;
+	static char buffer[20];
+	char *fmt[] = {
+		"%llu", "%lluK", "%lluM", "%lluG", "%lluT", "%lluT"};
+	for (ix = 0; (ix < 5) && !(size & 0x3FF) && size; ix++) {
+		size = (size >> 10);
+	}
+	int count = sprintf_s(buffer, sizeof(buffer), fmt[ix], size);
+	if (count < 0) {
+		printf("\nultohstr fail for buffer overflow\n");
+		return NULL;
+	}
+
+	return buffer;
 }

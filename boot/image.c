@@ -404,6 +404,7 @@ void image_print_contents(const void *ptr)
  * @comp_type:	Compression type being used (IH_COMP_...)
  * @is_xip:	true if the load address matches the image start
  */
+#ifndef CONFIG_MINI_BOOT
 static void print_decomp_msg(int comp_type, int type, bool is_xip)
 {
 	const char *name = genimg_get_type_name(type);
@@ -413,6 +414,7 @@ static void print_decomp_msg(int comp_type, int type, bool is_xip)
 	else
 		printf("   Uncompressing %s\n", name);
 }
+#endif
 
 int image_decomp_type(const unsigned char *buf, ulong len)
 {
@@ -436,8 +438,9 @@ int image_decomp(int comp, ulong load, ulong image_start, int type,
 	int ret = -ENOSYS;
 
 	*load_end = load;
+#ifndef CONFIG_MINI_BOOT
 	print_decomp_msg(comp, type, load == image_start);
-
+#endif
 	/*
 	 * Load the image to the right place, decompressing if needed. After
 	 * this, image_len will be set to the number of uncompressed bytes

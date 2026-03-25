@@ -247,6 +247,11 @@ static inline bool mmc_is_tuning_cmd(uint cmdidx)
 /*
  * EXT_CSD field definitions
  */
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+#define EXT_CSD_WR_REL_VALUE		(0x1f)
+#define EXT_CSD_RST_N_EN_MASK		0x3
+#define EXT_CSD_RST_N_ENABLED		(1 << 0)	/* RST_n is enabled on card */
+#endif
 
 #define EXT_CSD_CMD_SET_NORMAL		(1 << 0)
 #define EXT_CSD_CMD_SET_SECURE		(1 << 1)
@@ -562,6 +567,14 @@ struct mmc_ops {
 	int (*host_power_cycle)(struct mmc *mmc);
 	int (*get_b_max)(struct mmc *mmc, void *dst, lbaint_t blkcnt);
 	int (*wait_dat0)(struct mmc *mmc, int state, int timeout_us);
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+	void (*set_enhanced_strobe)(struct mmc *mmc);
+	int (*execute_tuning)(struct mmc *mmc, u32 opcode);
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	int (*execute_tuning)(struct mmc *mmc, u32 opcode);
+	void (*hs400_enable_es)(struct mmc *mmc, bool enable);
+	int (*card_busy)(struct mmc *mmc);
+#endif
 };
 
 static inline int mmc_hs400_prepare_ddr(struct mmc *mmc)
@@ -716,6 +729,11 @@ struct mmc {
 	struct udevice *vqmmc_supply;	/* IO voltage regulator (Vccq)*/
 #endif
 #endif
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	u8 strobe_enhanced;
+	u8 dev_num;
+	u32 ocr_from_bootrom;
+#endif
 	u8 *ext_csd;
 	u32 cardtype;		/* cardtype read from the MMC */
 	enum mmc_voltage current_voltage;
@@ -852,6 +870,10 @@ int mmc_getwp(struct mmc *mmc);
 int board_mmc_getwp(struct mmc *mmc);
 #endif
 
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+int mmc_send_ext_csd(struct mmc *mmc, u8 *ext_csd);
+int mmc_set_boot_config(struct mmc *mmc);
+#endif
 int mmc_set_dsr(struct mmc *mmc, u16 val);
 /* Function to change the size of boot partition and rpmb partitions */
 int mmc_boot_partition_size_change(struct mmc *mmc, unsigned long bootsize,

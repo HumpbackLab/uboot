@@ -15,6 +15,10 @@ mtd-$(CONFIG_FLASH_PIC32) += pic32_flash.o
 mtd-$(CONFIG_STM32_FLASH) += stm32_flash.o
 mtd-$(CONFIG_RENESAS_RPC_HF) += renesas_rpc_hf.o
 mtd-$(CONFIG_HBMC_AM654) += hbmc-am654.o
+obj-$(CONFIG_FMC) += fmc_common.o
+obj-$(CONFIG_TARGET_HI3519DV500_FAMILY) += fmc_hi3519dv500.o
+obj-$(CONFIG_TARGET_HI3516CV610_FAMILY) += fmc_hi3516cv610.o
+obj-$(CONFIG_TARGET_HI3511CV100_FAMILY) += fmc_hi3511cv100.o
 
 # U-Boot build
 ifeq ($(CONFIG_SPL_BUILD)$(CONFIG_TPL_BUILD),)

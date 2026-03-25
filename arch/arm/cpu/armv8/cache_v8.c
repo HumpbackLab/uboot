@@ -509,7 +509,8 @@ void dcache_enable(void)
 void dcache_disable(void)
 {
 	uint32_t sctlr;
-
+	
+	flush_dcache_all();
 	sctlr = get_sctlr();
 
 	/* if cache isn't enabled no need to disable */
@@ -518,7 +519,6 @@ void dcache_disable(void)
 
 	set_sctlr(sctlr & ~(CR_C|CR_M));
 
-	flush_dcache_all();
 	__asm_invalidate_tlb_all();
 }
 

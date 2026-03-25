@@ -175,3 +175,15 @@ clear_loop:
 #endif
 
 ENDPROC(_main)
+
+#if defined(CONFIG_ARCH_BSP)
+.align	4
+.global	get_current_core
+.type	get_current_core, %function
+get_current_core:
+	mrs	x0, mpidr_el1
+	and	x1, x0, #MPIDR_AFFLVL_MASK
+	and	x0, x0, #MPIDR_CLUSTER_MASK
+	add	x0, x1, x0, LSR #MPIDR_AFFINITY_BITS
+	ret
+#endif

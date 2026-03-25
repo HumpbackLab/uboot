@@ -12,6 +12,9 @@
 #include <net.h>
 
 #ifdef CONFIG_CMD_GO
+#if defined(CONFIG_CMD_USB)
+#include <usb.h>
+#endif
 
 /* Allow ports to override the default behavior */
 __attribute__((weak))
@@ -29,10 +32,24 @@ static int do_go(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 	if (argc < 2)
 		return CMD_RET_USAGE;
 
+#if defined(CONFIG_CMD_USB)
+	/*
+	 * turn off USB to prevent the host controller from writing to the
+	 * SDRAM while Linux is booting. This could happen (at least for OHCI
+	 * controller), because the HCCA (Host Controller Communication Area)
+	 * lies within the SDRAM and the host controller writes continously to
+	 * this area (as busmaster!). The HccaFrameNumber is for example
+	 * updated every 1 ms within the HCCA structure in SDRAM! For more
+	 * details see the OpenHCI specification.
+	 */
+	usb_stop();
+#endif
+
 	addr = hextoul(argv[1], NULL);
 
 	printf ("## Starting application at 0x%08lX ...\n", addr);
 
+	cleanup_before_linux();
 	/*
 	 * pass address parameter as argv[0] (aka command name),
 	 * and all remaining args

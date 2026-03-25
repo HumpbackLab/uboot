@@ -17,6 +17,9 @@
 #include <net.h>
 #include <version_string.h>
 #include <efi_loader.h>
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+#include "cmd_timestamp.h"
+#endif
 
 static void run_preboot_environment_command(void)
 {
@@ -43,6 +46,10 @@ void main_loop(void)
 
 	bootstage_mark_name(BOOTSTAGE_ID_MAIN_LOOP, "main_loop");
 
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+	timestamp_mark("main_loop_enter", __LINE__);
+#endif
+
 	if (IS_ENABLED(CONFIG_VERSION_VARIABLE))
 		env_set("ver", version_string);  /* set version variable */
 
@@ -63,6 +70,10 @@ void main_loop(void)
 	s = bootdelay_process();
 	if (cli_process_fdt(&s))
 		cli_secure_boot_cmd(s);
+
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+	timestamp_mark("main_loop_autoboot_cmd_start", __LINE__);
+#endif
 
 	autoboot_command(s);
 

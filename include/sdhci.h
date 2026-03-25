@@ -101,6 +101,9 @@
 #define  SDHCI_DIV_MASK_LEN	8
 #define  SDHCI_DIV_HI_MASK	0x300
 #define  SDHCI_PROG_CLOCK_MODE  BIT(5)
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+#define  SDHCI_CLOCK_PLL_EN     BIT(3)
+#endif
 #define  SDHCI_CLOCK_CARD_EN	BIT(2)
 #define  SDHCI_CLOCK_INT_STABLE	BIT(1)
 #define  SDHCI_CLOCK_INT_EN	BIT(0)
@@ -155,7 +158,11 @@
 #define  SDHCI_CTRL_UHS_SDR50	0x0002
 #define  SDHCI_CTRL_UHS_SDR104	0x0003
 #define  SDHCI_CTRL_UHS_DDR50	0x0004
+#ifdef CONFIG_ARCH_BSP
+#define  SDHCI_CTRL_HS400	0x0007 /* Non-standard */
+#else
 #define  SDHCI_CTRL_HS400	0x0005 /* Non-standard */
+#endif
 #define  SDHCI_CTRL_VDD_180	0x0008
 #define  SDHCI_CTRL_DRV_TYPE_MASK	0x0030
 #define  SDHCI_CTRL_DRV_TYPE_B	0x0000
@@ -221,6 +228,42 @@
 #define   SDHCI_SPEC_200	1
 #define   SDHCI_SPEC_300	2
 
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+/* 0x508 */
+#define SDHCI_MSHC_CTRL         0x508
+#define  SDHCI_CMD_CONFLIT_CHECK	0x01
+
+/* 0x510 */
+#define SDHCI_AXI_MBIIU_CTRL	0x510
+#define  SDHCI_GM_WR_OSRC_LMT	0x03000000
+#define  SDHCI_GM_RD_OSRC_LMT	0x00030000
+#define SDHCI_UNDEFL_INCR_EN	0x00000001
+
+/* 0x52c */
+#define SDHCI_EMMC_CTRL		0x52c
+#define  SDHCI_ENH_STROBE_EN	0x0100
+#define  SDHCI_CARD_IS_EMMC	0x0001
+
+/* 0x540 */
+#define SDHCI_AT_CTRL		0x540
+#define  SDHCI_SAMPLE_EN	0x00000010
+
+/* 0x544 */
+#define SDHCI_AT_STAT		0x544
+#define  SDHCI_PHASE_SEL_MASK	0x000000ff
+
+/* 0x54c */
+#define SDHCI_MULTI_CYCLE	0x54c
+#define  SDHCI_FOUND_EDGE	0x00000800
+#define  SDHCI_DOUT_EN_F_EDGE	0x00000040
+#define  SDHCI_EDGE_DETECT_EN	0x00000100
+#define  SDHCI_DATA_DLY_EN	0x00000008
+#define  SDHCI_CMD_DLY_EN	0x00000004
+
+#define SDHCI_DMA_BOUNDARY_SIZE	(0x1 << 27)
+
+#endif
+
 #define SDHCI_GET_VERSION(x) (x->version & SDHCI_SPEC_VER_MASK)
 
 /*
@@ -272,6 +315,9 @@ struct sdhci_ops {
 	int (*platform_execute_tuning)(struct mmc *host, u8 opcode);
 	int (*set_delay)(struct sdhci_host *host);
 	int	(*deferred_probe)(struct sdhci_host *host);
+#ifdef CONFIG_ARCH_BSP
+	void (*extra_init)(struct sdhci_host *host);
+#endif
 
 	/**
 	 * set_enhanced_strobe() - Set HS400 Enhanced Strobe config
@@ -284,6 +330,7 @@ struct sdhci_ops {
 	 * Return: 0 if successful, -ve on error
 	 */
 	int	(*set_enhanced_strobe)(struct sdhci_host *host);
+	int	(*power_cycle)(struct sdhci_host *host);
 };
 
 #define ADMA_MAX_LEN	65532
@@ -295,7 +342,12 @@ struct sdhci_ops {
 #define ADMA_TABLE_NO_ENTRIES (CONFIG_SYS_MMC_MAX_BLK_COUNT * \
 			       MMC_MAX_BLOCK_LEN) / ADMA_MAX_LEN
 
+#ifdef CONFIG_ARCH_BSP
+/* alloc more than 2 descs */
+#define ADMA_TABLE_SZ ((ADMA_TABLE_NO_ENTRIES + 2) * ADMA_DESC_LEN)
+#else
 #define ADMA_TABLE_SZ (ADMA_TABLE_NO_ENTRIES * ADMA_DESC_LEN)
+#endif
 
 /* Decriptor table defines */
 #define ADMA_DESC_ATTR_VALID		BIT(0)
@@ -334,6 +386,14 @@ struct sdhci_host {
 	struct gpio_desc pwr_gpio;	/* Power GPIO */
 	struct gpio_desc cd_gpio;		/* Card Detect GPIO */
 
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	void (*set_control_reg)(struct sdhci_host *host);
+	int (*set_clock)(struct sdhci_host *host, unsigned int clk);
+#ifdef MMC_SUPPORTS_TUNING
+	int (*execute_tuning)(struct sdhci_host *host, unsigned int opcode);
+#endif
+	void (*priv_init)(struct sdhci_host *host);
+#endif
 	uint	voltages;
 
 	struct mmc_config cfg;
@@ -348,6 +408,17 @@ struct sdhci_host {
 	dma_addr_t adma_addr;
 #if CONFIG_IS_ENABLED(MMC_SDHCI_ADMA)
 	struct sdhci_adma_desc *adma_desc_table;
+#endif
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+	void *priv;
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	unsigned int type;
+#define MMC_TYPE_MMC    0       /* MMC card */
+#define MMC_TYPE_SD     1       /* SD card */
+
+	unsigned int is_tuning;
+	unsigned int tuning_phase;
+
 #endif
 };
 
@@ -523,4 +594,27 @@ struct sdhci_adma_desc *sdhci_adma_init(void);
 void sdhci_prepare_adma_table(struct sdhci_adma_desc *table,
 			      struct mmc_data *data, dma_addr_t addr);
 
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+
+#ifndef CONFIG_DM_MMC
+int sdhci_host_power_cycle(struct mmc *mmc);
+void sdhci_enhanced_strobe(struct mmc *mmc);
+int sdhci_execute_tuning(struct mmc *mmc, uint opcode);
+int sdhci_wait_dat0(struct mmc *mmc, int state,
+				int timeout_us);
+#endif
+
+#if CONFIG_IS_ENABLED(MMC_SDHCI_ADMA)
+void _sdhci_adma_desc(struct sdhci_adma_desc *desc,
+				dma_addr_t addr, u16 len, bool end);
+struct sdhci_adma_desc *sdhci_adma_desc(struct sdhci_adma_desc *desc,
+				dma_addr_t addr, u16 len, bool end);
+#endif
+
+void sdhci_nebula_dumpregs(struct sdhci_host *host);
+void sdhci_nebula_config_mode(struct sdhci_host *host, u32 mode);
+int ext_sdhci_add_port(int index, uintptr_t regbase);
+int mmc_flash_init(int index);
+
+#endif
 #endif /* __SDHCI_HW_H */

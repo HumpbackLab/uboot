@@ -7,12 +7,15 @@
 #ifndef EXPORT_FUNC
 #define EXPORT_FUNC(a, b, c, ...)
 #endif
+#ifndef CONFIG_MINI_BOOT
 	EXPORT_FUNC(get_version, unsigned long, get_version, void)
+#endif
 	EXPORT_FUNC(getchar, int, getc, void)
 	EXPORT_FUNC(tstc, int, tstc, void)
 	EXPORT_FUNC(putc, void, putc, const char)
 	EXPORT_FUNC(puts, void, puts, const char *)
 	EXPORT_FUNC(printf, int, printf, const char*, ...)
+#ifndef CONFIG_MINI_BOOT
 #if (defined(CONFIG_X86) && !defined(CONFIG_X86_64)) || defined(CONFIG_PPC)
 	EXPORT_FUNC(irq_install_handler, void, install_hdlr,
 		    int, interrupt_handler_t, void*)
@@ -82,4 +85,5 @@
 		    mdio_phydev_for_ethname, const char *ethname)
 	EXPORT_FUNC(miiphy_set_current_dev, int, miiphy_set_current_dev,
 		    const char *devname)
+#endif
 #endif

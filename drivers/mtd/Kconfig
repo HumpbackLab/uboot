@@ -158,6 +158,14 @@ config SYS_MAX_FLASH_BANKS_DETECT
 	 to reduce the effective number of flash bank, between 0 and
 	 CONFIG_SYS_MAX_FLASH_BANKS
 
+config FMC
+	bool "Enable FMC - Flash Memory Controller"
+	depends on ARCH_BSP
+	help
+	  Flash Memory Controller support SPI Nor SPI Nand and parallel
+	  Nand Flash. often used on embedded chip. This option will provide the
+	  generic support for FMC drivers to register.
+
 source "drivers/mtd/nand/Kconfig"
 
 config SYS_NAND_MAX_CHIPS

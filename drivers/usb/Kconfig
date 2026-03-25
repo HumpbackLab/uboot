@@ -34,8 +34,8 @@ menuconfig USB
 if USB
 
 config DM_USB
-	bool
-	depends on DM && OF_CONTROL
+	bool "Enable driver model for USB"
+	depends on USB && DM
 	help
 	  Enable driver model for USB. The USB interface is then implemented
 	  by the USB uclass. Multiple USB controllers of different types
@@ -68,6 +68,8 @@ config SPL_DM_USB_GADGET
 
 source "drivers/usb/host/Kconfig"
 
+source "drivers/usb/hiusbc/Kconfig"
+
 source "drivers/usb/cdns3/Kconfig"
 
 source "drivers/usb/dwc3/Kconfig"
@@ -83,8 +85,6 @@ source "drivers/usb/emul/Kconfig"
 source "drivers/usb/phy/Kconfig"
 
 source "drivers/usb/ulpi/Kconfig"
-
-if USB_HOST
 
 comment "USB peripherals"
 
@@ -133,8 +133,8 @@ endif
 
 source "drivers/usb/eth/Kconfig"
 
-endif
-
 source "drivers/usb/gadget/Kconfig"
+
+source "drivers/usb/gadget/udc3/Kconfig"
 
 endif

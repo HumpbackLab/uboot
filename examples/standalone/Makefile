@@ -15,12 +15,19 @@ extra-$(CONFIG_PPC)                += sched
 #
 ELF := $(strip $(extra-y))
 
+ifneq ($(LLVM),)
+extra-y +=  $(addsuffix .bin,$(extra-y))
+else
 extra-y += $(addsuffix .srec,$(extra-y)) $(addsuffix .bin,$(extra-y))
+endif
 clean-files  := *.srec *.bin
 
+ifndef CONFIG_VENDOR_MC
 COBJS	:= $(ELF:=.o)
 
 LIB	= $(obj)/libstubs.o
+LIBOBJS-y += stubs.o
+endif
 
 LIBOBJS-$(CONFIG_PPC) += ppc_longjmp.o ppc_setjmp.o
 LIBOBJS-y += stubs.o

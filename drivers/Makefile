@@ -16,7 +16,7 @@ obj-$(CONFIG_$(SPL_TPL_)I2C) += i2c/
 obj-$(CONFIG_$(SPL_TPL_)INPUT) += input/
 obj-$(CONFIG_$(SPL_TPL_)LED) += led/
 obj-$(CONFIG_$(SPL_TPL_)MMC) += mmc/
-obj-y += mtd/
+obj-$(CONFIG_MTD) += mtd/
 obj-$(CONFIG_$(SPL_)MULTIPLEXER) += mux/
 obj-$(CONFIG_$(SPL_TPL_)ETH) += net/
 obj-$(CONFIG_$(SPL_TPL_)PCH) += pch/
@@ -90,6 +90,7 @@ obj-$(CONFIG_PCI_ENDPOINT) += pci_endpoint/
 obj-y += dfu/
 obj-$(CONFIG_PCH) += pch/
 obj-$(CONFIG_DM_REBOOT_MODE) += reboot-mode/
+obj-y += phy/vendor/
 obj-y += rtc/
 obj-y += scsi/
 obj-y += sound/
@@ -100,7 +101,7 @@ obj-$(CONFIG_QE) += qe/
 obj-$(CONFIG_U_QE) += qe/
 obj-y += mailbox/
 obj-y += memory/
-obj-y += mtd/
+obj-$(CONFIG_MTD) += mtd/
 obj-y += pwm/
 obj-y += reset/
 obj-y += input/
@@ -120,3 +121,11 @@ obj-$(CONFIG_DM_RNG) += rng/
 endif
 
 obj-y += soc/
+obj-y += vendor/
+
+ifndef CONFIG_MINI_BOOT
+ifdef CONFIG_DDR_TRAINING_V2
+obj-y += ddr/vendor/boot_adaptation/uboot/
+endif
+endif
+obj-$(CONFIG_CMD_IPCBOOT) += ipc/

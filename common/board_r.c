@@ -39,6 +39,7 @@
 #include <mapmem.h>
 #include <miiphy.h>
 #include <mmc.h>
+#include <ufs.h>
 #include <mux.h>
 #include <nand.h>
 #include <of_live.h>
@@ -62,6 +63,13 @@
 #include <asm-generic/gpio.h>
 #include <efi_loader.h>
 #include <relocate.h>
+#ifdef CONFIG_CMD_SF
+#include <spi_flash.h>
+#endif
+#include "boot_image.h"
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+#include "cmd_timestamp.h"
+#endif
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -82,14 +90,13 @@ __weak int cpu_secondary_init_r(void)
 	return 0;
 }
 
+#ifdef CONFIG_TRACE
 static int initr_trace(void)
 {
-#ifdef CONFIG_TRACE
 	trace_init(gd->trace_buff, CONFIG_TRACE_BUFFER_SIZE);
-#endif
-
 	return 0;
 }
+#endif
 
 static int initr_reloc(void)
 {
@@ -181,14 +188,14 @@ static int initr_unlock_ram_in_cache(void)
 }
 #endif
 
+#ifdef CONFIG_PPC
 static int initr_barrier(void)
 {
-#ifdef CONFIG_PPC
 	/* TODO: Can we not use dmb() macros for this? */
 	asm("sync ; isync");
-#endif
 	return 0;
 }
+#endif
 
 static int initr_malloc(void)
 {
@@ -209,6 +216,7 @@ static int initr_malloc(void)
 	return 0;
 }
 
+#if CONFIG_IS_ENABLED(OF_LIVE)
 static int initr_of_live(void)
 {
 	if (CONFIG_IS_ENABLED(OF_LIVE)) {
@@ -224,6 +232,7 @@ static int initr_of_live(void)
 
 	return 0;
 }
+#endif
 
 #ifdef CONFIG_DM
 static int initr_dm(void)
@@ -246,6 +255,7 @@ static int initr_dm(void)
 }
 #endif
 
+#if (IS_ENABLED(CONFIG_TIMER_EARLY)) || (IS_ENABLED(CONFIG_MULTIPLEXER))
 static int initr_dm_devices(void)
 {
 	int ret;
@@ -269,24 +279,29 @@ static int initr_dm_devices(void)
 
 	return 0;
 }
+#endif
 
+#if !defined(USE_HOSTCC) && CONFIG_IS_ENABLED(SHOW_BOOT_PROGRESS)
 static int initr_bootstage(void)
 {
 	bootstage_mark_name(BOOTSTAGE_ID_START_UBOOT_R, "board_init_r");
 
 	return 0;
 }
+#endif
 
 __weak int power_init_board(void)
 {
 	return 0;
 }
 
+#ifndef CONFIG_MINI_BOOT
 static int initr_announce(void)
 {
 	debug("Now running in RAM - U-Boot at: %08lx\n", gd->relocaddr);
 	return 0;
 }
+#endif
 
 #ifdef CONFIG_NEEDS_MANUAL_RELOC
 static int initr_manual_reloc_cmdtable(void)
@@ -297,6 +312,7 @@ static int initr_manual_reloc_cmdtable(void)
 }
 #endif
 
+#if CONFIG_IS_ENABLED(BINMAN_FDT)
 static int initr_binman(void)
 {
 	int ret;
@@ -310,6 +326,7 @@ static int initr_binman(void)
 
 	return ret;
 }
+#endif
 
 #if defined(CONFIG_MTD_NOR_FLASH)
 __weak int is_flash_available(void)
@@ -371,6 +388,33 @@ static int initr_flash(void)
 }
 #endif
 
+#ifdef CONFIG_CMD_SF
+
+#ifndef CONFIG_ENV_SPI_BUS
+# define CONFIG_ENV_SPI_BUS 0
+#endif
+#ifndef CONFIG_ENV_SPI_CS
+# define CONFIG_ENV_SPI_CS  0
+#endif
+#ifndef CONFIG_ENV_SPI_MAX_HZ
+# define CONFIG_ENV_SPI_MAX_HZ  1000000
+#endif
+#ifndef CONFIG_ENV_SPI_MODE
+# define CONFIG_ENV_SPI_MODE    SPI_MODE_3
+#endif
+
+/* go init the SPI Nor */
+static int initr_snor(void)
+{
+#ifndef CONFIG_MINI_BOOT
+	puts("SPI Nor:  ");
+#endif /* CONFIG_MINI_BOOT  */
+	spi_flash_probe(CONFIG_ENV_SPI_BUS, CONFIG_ENV_SPI_CS,
+			CONFIG_ENV_SPI_MAX_HZ, CONFIG_ENV_SPI_MODE);
+	return 0;
+}
+#endif /* CONFIG_CMD_SF */
+
 #ifdef CONFIG_CMD_NAND
 /* go init the NAND */
 static int initr_nand(void)
@@ -378,6 +422,15 @@ static int initr_nand(void)
 	puts("NAND:  ");
 	nand_init();
 	printf("%lu MiB\n", nand_size() / 1024);
+	return 0;
+}
+#endif
+
+#ifdef CONFIG_GENERIC_UFS
+static int initr_ufs(void)
+{
+	puts("UFS:   ");
+	ufs_storage_init();
 	return 0;
 }
 #endif
@@ -557,6 +610,7 @@ int initr_mem(void)
 }
 #endif
 
+#ifndef CONFIG_MINI_BOOT
 static int dm_announce(void)
 {
 	int device_count;
@@ -579,6 +633,18 @@ static int dm_announce(void)
 
 	return 0;
 }
+#endif
+
+#ifdef CONFIG_ARCH_BSP
+static int initr_download(void)
+{
+#ifndef CONFIG_BSP_DISABLE_DOWNLOAD
+	extern void download_boot(const int (*handle)(void));
+	download_boot(NULL);
+#endif
+	return 0;
+}
+#endif
 
 static int run_main_loop(void)
 {
@@ -598,7 +664,9 @@ static int run_main_loop(void)
  * TODO: perhaps reset the watchdog in the initcall function after each call?
  */
 static init_fnc_t init_sequence_r[] = {
+#ifdef CONFIG_TRACE
 	initr_trace,
+#endif
 	initr_reloc,
 	event_init,
 	/* TODO: could x86/PPC have this also perhaps? */
@@ -615,17 +683,25 @@ static init_fnc_t init_sequence_r[] = {
 #if defined(CONFIG_SYS_INIT_RAM_LOCK) && defined(CONFIG_E500)
 	initr_unlock_ram_in_cache,
 #endif
+#ifdef CONFIG_PPC
 	initr_barrier,
+#endif
 	initr_malloc,
+#if CONFIG_IS_ENABLED(LOG)
 	log_init,
+#endif
+#if !defined(USE_HOSTCC) && CONFIG_IS_ENABLED(SHOW_BOOT_PROGRESS)
 	initr_bootstage,	/* Needs malloc() but has its own timer */
+#endif
 #if defined(CONFIG_CONSOLE_RECORD)
 	console_record_init,
 #endif
 #ifdef CONFIG_SYS_NONCACHED_MEMORY
 	noncached_init,
 #endif
+#if CONFIG_IS_ENABLED(OF_LIVE)
 	initr_of_live,
+#endif
 #ifdef CONFIG_DM
 	initr_dm,
 #endif
@@ -647,15 +723,23 @@ static init_fnc_t init_sequence_r[] = {
 #ifdef CONFIG_EFI_LOADER
 	efi_memory_init,
 #endif
+#if CONFIG_IS_ENABLED(BINMAN_FDT)
 	initr_binman,
+#endif
 #ifdef CONFIG_FSP_VERSION2
 	arch_fsp_init_r,
 #endif
+#if (IS_ENABLED(CONFIG_TIMER_EARLY)) || (IS_ENABLED(CONFIG_MULTIPLEXER))
 	initr_dm_devices,
+#endif
 	stdio_init_tables,
 	serial_initialize,
+#ifndef CONFIG_MINI_BOOT
 	initr_announce,
+#endif
+#if IS_ENABLED(CONFIG_DM)
 	dm_announce,
+#endif
 #if CONFIG_IS_ENABLED(WDT)
 	initr_watchdog,
 #endif
@@ -666,7 +750,9 @@ static init_fnc_t init_sequence_r[] = {
 #ifdef CONFIG_NEEDS_MANUAL_RELOC
 	initr_manual_reloc_cmdtable,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	arch_initr_trap,
+#endif
 #if defined(CONFIG_BOARD_EARLY_INIT_R)
 	board_early_init_r,
 #endif
@@ -685,7 +771,9 @@ static init_fnc_t init_sequence_r[] = {
 #ifdef CONFIG_ARCH_EARLY_INIT_R
 	arch_early_init_r,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	power_init_board,
+#endif
 #ifdef CONFIG_MTD_NOR_FLASH
 	initr_flash,
 #endif
@@ -697,6 +785,9 @@ static init_fnc_t init_sequence_r[] = {
 #ifdef CONFIG_EFI_SETUP_EARLY
 	efi_init_early,
 #endif
+#ifdef CONFIG_CMD_SF
+	initr_snor,
+#endif
 #ifdef CONFIG_CMD_NAND
 	initr_nand,
 #endif
@@ -705,6 +796,9 @@ static init_fnc_t init_sequence_r[] = {
 #endif
 #ifdef CONFIG_MMC
 	initr_mmc,
+#endif
+#ifdef CONFIG_GENERIC_UFS
+	initr_ufs,
 #endif
 #ifdef CONFIG_XEN
 	xen_init,
@@ -716,8 +810,10 @@ static init_fnc_t init_sequence_r[] = {
 #ifdef CONFIG_SYS_BOOTPARAMS_LEN
 	initr_malloc_bootparams,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	INIT_FUNC_WATCHDOG_RESET
 	cpu_secondary_init_r,
+#endif
 #if defined(CONFIG_ID_EEPROM)
 	mac_read_from_eeprom,
 #endif
@@ -729,7 +825,9 @@ static init_fnc_t init_sequence_r[] = {
 	pci_init,
 #endif
 	stdio_add_devices,
+#ifndef CONFIG_MINI_BOOT
 	jumptable_init,
+#endif /* CONFIG_MINI_BOOT  */
 #ifdef CONFIG_API
 	api_init,
 #endif
@@ -797,11 +895,18 @@ static init_fnc_t init_sequence_r[] = {
 #if defined(CONFIG_PRAM)
 	initr_mem,
 #endif
+#ifdef CONFIG_ARCH_BSP
+	initr_download,
+#endif
+
 	run_main_loop,
 };
 
 void board_init_r(gd_t *new_gd, ulong dest_addr)
 {
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+	timestamp_mark("board_init_r_start", __LINE__);
+#endif
 	/*
 	 * Set up the new global data pointer. So far only x86 does this
 	 * here.

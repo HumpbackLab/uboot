@@ -56,7 +56,6 @@ int env_set_ulong(const char *varname, ulong value)
 
 	return env_set(varname, str);
 }
-
 /**
  * Set an environment variable to an value in hex
  *

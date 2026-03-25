@@ -14,6 +14,16 @@
 #include <sparse_format.h>
 #include <image-sparse.h>
 
+#ifdef CONFIG_ARCH_BSP
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+#include "cmd_timestamp.h"
+#endif
+
+#ifdef CONFIG_EXT4_SPARSE
+extern int ext4_unsparse(struct mmc *mmc, u32 dev, u8 *pbuf, u32 blk, u32 cnt);
+#endif
+#endif
+
 static int curr_device = -1;
 
 static void print_mmcinfo(struct mmc *mmc)
@@ -51,9 +61,12 @@ static void print_mmcinfo(struct mmc *mmc)
 	printf("\n");
 
 	printf("High Capacity: %s\n", mmc->high_capacity ? "Yes" : "No");
+#ifdef CONFIG_ARCH_BSP
+	print_to_tool("Capacity: %lld\r\n", mmc->capacity);
+#else
 	puts("Capacity: ");
 	print_size(mmc->capacity, "\n");
-
+#endif
 	printf("Bus Width: %d-bit%s\n", mmc->bus_width,
 			mmc->ddr_mode ? " DDR" : "");
 
@@ -129,6 +142,44 @@ static void print_mmcinfo(struct mmc *mmc)
 	}
 }
 
+#ifdef CONFIG_ARCH_BSP
+static int print_mmcreg(struct mmc *mmc)
+{
+	int i, err;
+	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
+
+	printf("OCR register: %08x\n", mmc->ocr);
+	printf("CID register: %08x %08x %08x %08x\n",
+			mmc->cid[0], mmc->cid[1], mmc->cid[2], mmc->cid[3]);
+	printf("CSD register: %08x %08x %08x %08x\n",
+			mmc->csd[0], mmc->csd[1], mmc->csd[2], mmc->csd[3]);
+	printf("RCA register: %08x\n", mmc->rca);
+	if (IS_SD(mmc) == 0) {
+		err = mmc_send_ext_csd(mmc, ext_csd);
+		if (err) {
+			printf("Get ext_csd fail!\n");
+			return -1;
+		}
+
+		printf("Extended CSD register:\n");
+		for (i = 0; i < 512; i += 8)
+			printf("%03d: %02x %02x %02x %02x"
+					" %02x %02x %02x %02x\n",
+					i,
+					ext_csd[i],
+					ext_csd[i+1],
+					ext_csd[i+2],
+					ext_csd[i+3],
+					ext_csd[i+4],
+					ext_csd[i+5],
+					ext_csd[i+6],
+					ext_csd[i+7]);
+	}
+	printf("\n");
+	return 0;
+}
+#endif
+
 static struct mmc *__init_mmc_device(int dev, bool force_init,
 				     enum bus_mode speed_mode)
 {
@@ -185,6 +236,25 @@ static int do_mmcinfo(struct cmd_tbl *cmdtp, int flag, int argc,
 	print_mmcinfo(mmc);
 	return CMD_RET_SUCCESS;
 }
+#ifdef CONFIG_ARCH_BSP
+static int do_mmcreg(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
+{
+	struct mmc *mmc;
+	int dev;
+
+	if (argc != 2)
+		return CMD_RET_USAGE;
+
+	dev = simple_strtoul(argv[1], NULL, 16);
+
+	mmc = init_mmc_device(dev, false);
+	if (!mmc)
+		return CMD_RET_FAILURE;
+
+	print_mmcreg(mmc);
+	return CMD_RET_SUCCESS;
+}
+#endif
 
 #if CONFIG_IS_ENABLED(CMD_MMC_RPMB)
 static int confirm_key_prog(void)
@@ -349,7 +419,25 @@ static int do_mmc_read(struct cmd_tbl *cmdtp, int flag,
 	struct mmc *mmc;
 	u32 blk, cnt, n;
 	void *addr;
+#ifdef CONFIG_ARCH_BSP
+	int dev;
+	unsigned long long start_ticks, end_ticks;
+	unsigned long long size, speed_byte, speed_tmp;
 
+	if (argc != 5)
+		return CMD_RET_USAGE;
+
+	dev = hextoul(argv[1], NULL);
+	addr = (void *)hextoul(argv[2], NULL);
+	blk = hextoul(argv[3], NULL);
+	cnt = hextoul(argv[4], NULL);
+
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+	timestamp_mark("mmc_read_init_start", __LINE__);
+#endif
+
+	mmc = init_mmc_device(dev, false);
+#else
 	if (argc != 4)
 		return CMD_RET_USAGE;
 
@@ -358,14 +446,39 @@ static int do_mmc_read(struct cmd_tbl *cmdtp, int flag,
 	cnt = hextoul(argv[3], NULL);
 
 	mmc = init_mmc_device(curr_device, false);
+#endif
 	if (!mmc)
 		return CMD_RET_FAILURE;
 
+#ifdef CONFIG_ARCH_BSP
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+	timestamp_mark("mmc_read_real_start", __LINE__);
+#endif
+
+	curr_device = dev;
+#endif
 	printf("\nMMC read: dev # %d, block # %d, count %d ... ",
 	       curr_device, blk, cnt);
 
+#ifdef CONFIG_ARCH_BSP
+	start_ticks = get_ticks();
+#endif
 	n = blk_dread(mmc_get_blk_desc(mmc), blk, cnt, addr);
+#ifdef CONFIG_ARCH_BSP
+	end_ticks = get_ticks();
+#endif
 	printf("%d blocks read: %s\n", n, (n == cnt) ? "OK" : "ERROR");
+
+#ifdef CONFIG_ARCH_BSP
+#if CONFIG_IS_ENABLED(CMD_TIMESTAMP)
+	timestamp_mark("mmc_read_real_end", __LINE__);
+#endif
+
+	size = mmc->read_bl_len * cnt;
+	speed_byte = (size * CONFIG_SYS_TIMER_RATE) / (end_ticks - start_ticks);
+	speed_tmp = (speed_byte & 0xFFFFF) * 100;
+	printf("%llu.%02llu MB/s\n", speed_byte >> 20, speed_tmp >> 20);
+#endif
 
 	return (n == cnt) ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
 }
@@ -442,7 +555,21 @@ static int do_mmc_write(struct cmd_tbl *cmdtp, int flag,
 	struct mmc *mmc;
 	u32 blk, cnt, n;
 	void *addr;
+#ifdef CONFIG_ARCH_BSP
+	int dev;
+	unsigned long long start_ticks, end_ticks;
+	unsigned long long size, speed_byte, speed_tmp;
 
+	if (argc != 5)
+		return CMD_RET_USAGE;
+
+	dev = hextoul(argv[1], NULL);
+	addr = (void *)hextoul(argv[2], NULL);
+	blk = hextoul(argv[3], NULL);
+	cnt = hextoul(argv[4], NULL);
+	curr_device = dev;
+	mmc = init_mmc_device(dev, false);
+#else
 	if (argc != 4)
 		return CMD_RET_USAGE;
 
@@ -451,19 +578,44 @@ static int do_mmc_write(struct cmd_tbl *cmdtp, int flag,
 	cnt = hextoul(argv[3], NULL);
 
 	mmc = init_mmc_device(curr_device, false);
+	printf("\nMMC write: dev # %d, block # %d, count %d ... ",
+			       curr_device, blk, cnt);
+#endif
+
 	if (!mmc)
 		return CMD_RET_FAILURE;
-
-	printf("\nMMC write: dev # %d, block # %d, count %d ... ",
-	       curr_device, blk, cnt);
 
 	if (mmc_getwp(mmc) == 1) {
 		printf("Error: card is write protected!\n");
 		return CMD_RET_FAILURE;
 	}
+
+#ifdef CONFIG_ARCH_BSP
+#ifdef CONFIG_EXT4_SPARSE
+	if (strcmp(argv[0], "write.ext4sp") == 0) {
+		printf("\nMMC write ext4 sparse: dev # %d, block # %d, count %d ... ",
+				curr_device, blk, cnt);
+		return ext4_unsparse(mmc, dev, addr, blk, cnt);
+	}
+#endif
+
+	printf("\nMMC write: dev # %d, block # %d, count %d ... ",
+	       curr_device, blk, cnt);
+
+	start_ticks = get_ticks();
+#endif
 	n = blk_dwrite(mmc_get_blk_desc(mmc), blk, cnt, addr);
+#ifdef CONFIG_ARCH_BSP
+	end_ticks = get_ticks();
+#endif
 	printf("%d blocks written: %s\n", n, (n == cnt) ? "OK" : "ERROR");
 
+#ifdef CONFIG_ARCH_BSP
+	size = mmc->write_bl_len * cnt;
+	speed_byte = (size * CONFIG_SYS_TIMER_RATE) / (end_ticks - start_ticks);
+	speed_tmp = (speed_byte & 0xFFFFF) * 100;
+	printf("%llu.%02llu MB/s\n", speed_byte >> 20, speed_tmp >> 20);
+#endif
 	return (n == cnt) ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
 }
 
@@ -472,7 +624,10 @@ static int do_mmc_erase(struct cmd_tbl *cmdtp, int flag,
 {
 	struct mmc *mmc;
 	u32 blk, cnt, n;
-
+#ifdef CONFIG_ARCH_BSP
+	unsigned long long start_ticks, end_ticks;
+	unsigned long long size, speed_byte, speed_tmp;
+#endif
 	if (argc != 3)
 		return CMD_RET_USAGE;
 
@@ -490,9 +645,20 @@ static int do_mmc_erase(struct cmd_tbl *cmdtp, int flag,
 		printf("Error: card is write protected!\n");
 		return CMD_RET_FAILURE;
 	}
+#ifdef CONFIG_ARCH_BSP
+	start_ticks = get_ticks();
+#endif
 	n = blk_derase(mmc_get_blk_desc(mmc), blk, cnt);
+#ifdef CONFIG_ARCH_BSP
+	end_ticks = get_ticks();
+#endif
 	printf("%d blocks erased: %s\n", n, (n == cnt) ? "OK" : "ERROR");
-
+#ifdef CONFIG_ARCH_BSP
+	size = mmc->read_bl_len * cnt;
+	speed_byte = (size * CONFIG_SYS_TIMER_RATE) / (end_ticks - start_ticks);
+	speed_tmp = (speed_byte & 0xFFFFF) * 100;
+	printf("%llu.%02llu MB/s\n", speed_byte >> 20, speed_tmp >> 20);
+#endif
 	return (n == cnt) ? CMD_RET_SUCCESS : CMD_RET_FAILURE;
 }
 #endif
@@ -1065,10 +1231,19 @@ static int do_mmc_boot_wp(struct cmd_tbl *cmdtp, int flag,
 
 static struct cmd_tbl cmd_mmc[] = {
 	U_BOOT_CMD_MKENT(info, 1, 0, do_mmcinfo, "", ""),
+#ifdef CONFIG_ARCH_BSP
+	U_BOOT_CMD_MKENT(reg, 2, 0, do_mmcreg, "", ""),
+	U_BOOT_CMD_MKENT(read, 5, 1, do_mmc_read, "", ""),
+#else
 	U_BOOT_CMD_MKENT(read, 4, 1, do_mmc_read, "", ""),
+#endif
 	U_BOOT_CMD_MKENT(wp, 1, 0, do_mmc_boot_wp, "", ""),
 #if CONFIG_IS_ENABLED(MMC_WRITE)
+#ifdef CONFIG_ARCH_BSP
+	U_BOOT_CMD_MKENT(write, 5, 0, do_mmc_write, "", ""),
+#else
 	U_BOOT_CMD_MKENT(write, 4, 0, do_mmc_write, "", ""),
+#endif
 	U_BOOT_CMD_MKENT(erase, 3, 0, do_mmc_erase, "", ""),
 #endif
 #if CONFIG_IS_ENABLED(CMD_MMC_SWRITE)
@@ -1127,8 +1302,14 @@ U_BOOT_CMD(
 	mmc, 29, 1, do_mmcops,
 	"MMC sub system",
 	"info - display info of the current MMC device\n"
+#ifdef CONFIG_ARCH_BSP
+	"mmc reg [dev] - display register of the current MMC device\n"
+	"mmc read dev addr blk# cnt\n"
+	"mmc write dev addr blk# cnt\n"
+#else
 	"mmc read addr blk# cnt\n"
 	"mmc write addr blk# cnt\n"
+#endif
 #if CONFIG_IS_ENABLED(CMD_MMC_SWRITE)
 	"mmc swrite addr blk#\n"
 #endif

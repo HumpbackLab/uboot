@@ -20,7 +20,10 @@
 #include <linux/compat.h>
 #include <linux/mtd/mtd.h>
 #include <linux/mtd/flashchip.h>
+#if defined(CONFIG_FMC_SPI_NAND) \
+	|| defined(CONFIG_FMC_NAND)
 #include <linux/mtd/bbm.h>
+#endif
 #include <asm/cache.h>
 
 struct mtd_info;
@@ -1330,4 +1333,18 @@ int nand_read_data_op(struct nand_chip *chip, void *buf, unsigned int len,
 int nand_write_data_op(struct nand_chip *chip, const void *buf,
 		       unsigned int len, bool force_8bit);
 
+static inline char *get_ecctype_str(int ecctype)
+{
+#if defined(CONFIG_FMC_SPI_NAND)
+	static char *ecctype_string[] = {
+		"None", "1bit/512Byte", "4bits/512Byte", "8bits/512Byte",
+		"24bits/1K", "unknown", "40bits/1K", "unknown"};
+	return ecctype_string[(ecctype + 1) / 2];
+#else
+	static char *ecctype_string[] = {
+		"None", "1bit/512Byte", "4bits/512Byte", "8bits/512Byte",
+		"24bits/1K", "40bits/1K", "unknown", "unknown"};
+	return ecctype_string[((unsigned int)ecctype & 0x0F)];
+#endif
+}
 #endif /* __LINUX_MTD_RAWNAND_H */

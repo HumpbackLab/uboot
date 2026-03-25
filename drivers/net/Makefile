@@ -95,3 +95,5 @@ obj-y += mscc_eswitch/
 obj-y += phy/
 obj-y += qe/
 obj-y += ti/
+obj-$(CONFIG_SFV300_ETH) += sfv300/
+obj-$(CONFIG_GMACV300_ETH) += gmacv300/

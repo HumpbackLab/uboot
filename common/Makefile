@@ -7,7 +7,9 @@
 ifndef CONFIG_SPL_BUILD
 obj-y += init/
 obj-y += main.o
+ifndef CONFIG_MINI_BOOT
 obj-y += exports.o
+endif
 obj-$(CONFIG_HUSH_PARSER) += cli_hush.o
 obj-$(CONFIG_AUTOBOOT) += autoboot.o
 
@@ -90,8 +92,8 @@ endif
 endif
 
 obj-$(CONFIG_$(SPL_TPL_)EVENT) += event.o
-
 obj-$(CONFIG_$(SPL_TPL_)HASH) += hash.o
+obj-$(CONFIG_$(SPL_TPL_)FIT_CIPHER) += image-cipher.o
 obj-$(CONFIG_IO_TRACE) += iotrace.o
 obj-y += memsize.o
 obj-y += stdio.o
@@ -117,3 +119,11 @@ obj-$(CONFIG_$(SPL_TPL_)STACKPROTECTOR) += stackprot.o
 obj-$(CONFIG_SCP03) += scp03.o
 
 obj-$(CONFIG_QFW) += qfw.o
+ifndef CONFIG_BSP_DISABLE_DOWNLOAD
+obj-$(CONFIG_ARCH_BSP) += download_process.o
+endif
+
+obj-y += flash_read.o
+obj-y += flash_write.o
+
+obj-$(CONFIG_ARCH_BSP) += boot_image.o

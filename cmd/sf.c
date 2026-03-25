@@ -274,7 +274,11 @@ static int do_spi_flash_read_write(int argc, char *const argv[])
 	char *endp;
 	int ret = 1;
 	int dev = 0;
-	loff_t offset, len, maxsize;
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+	unsigned long long time_s;
+	unsigned long long time_e;
+#endif
+	loff_t offset, len, maxsize, off_start;
 
 	if (argc < 3)
 		return -1;
@@ -307,13 +311,74 @@ static int do_spi_flash_read_write(int argc, char *const argv[])
 		int read;
 
 		read = strncmp(argv[0], "read", 4) == 0;
-		if (read)
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+		time_s = get_ticks();
+#endif
+		if (read) {
 			ret = spi_flash_read(flash, offset, len, buf);
-		else
-			ret = spi_flash_write(flash, offset, len, buf);
+			off_start = offset;
+		} else {
+			unsigned long write_start, write_len, write_step;
+			int percent_complete = -1;
+			char *pbuf = buf;
 
-		printf("SF: %zu bytes @ %#x %s: ", (size_t)len, (u32)offset,
-		       read ? "Read" : "Written");
+			off_start = offset;
+
+			write_start = offset;
+			write_len = len;
+			write_step  = flash->erase_size;
+
+			while (write_len > 0) {
+				if (write_len < write_step)
+					write_step = write_len;
+
+				ret = spi_flash_write(flash, offset, write_step, pbuf);
+				if (ret)
+					    break;
+
+				offset += write_step;
+				pbuf   += write_step;
+				write_len    -= write_step;
+
+				do {
+					unsigned long long n = (unsigned long long)
+						(offset - write_start) * 100;
+					int percent;
+
+					do_div(n, len);
+					percent = (int)n;
+
+					/* output progress message only at whole percent
+					 *      * steps to reduce the number of messages
+					 *           * printed on (slow) serial consoles
+					 *                */
+					if (percent != percent_complete) {
+						percent_complete = percent;
+
+						printf("\rWriting at 0x%llx -- %3d%% "
+								"complete.", offset, percent);
+					}
+				} while (0);
+			}
+		}
+
+		puts("\n");
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+		time_e = get_ticks();
+		
+		unsigned long speed_kb = lldiv((len >> 10) * 1000000, ticks2usec(time_e - time_s));
+		unsigned int first_bit = lldiv(speed_kb, 1024);
+		unsigned int second_bit = (speed_kb % 1024) * 10 / 1024;
+		unsigned int third_bit = ((speed_kb % 1024) * 10 % 1024) * 10 / 1024;
+		unsigned int forth_bit = (((speed_kb % 1024) * 10 % 1024) * 10 % 1024) * 10 / 1024;
+
+		printf("\nSF:%zu bytes @ %#x %s: cost:%lu usec;speed:%u.%u%u%u MB/S\n", (size_t)len, (u32)off_start,
+				read ? "Read" : "Written", (unsigned long)ticks2usec(time_e - time_s), first_bit,
+				second_bit, third_bit, forth_bit);
+#endif
+		printf("SF: %zu bytes @ %#x %s: ", (size_t)len, (u32)off_start,
+				read ? "Read" : "Written");
+
 		if (ret)
 			printf("ERROR %d\n", ret);
 		else
@@ -325,13 +390,20 @@ static int do_spi_flash_read_write(int argc, char *const argv[])
 	return ret == 0 ? 0 : 1;
 }
 
-static int do_spi_flash_erase(int argc, char *const argv[])
+static int do_spi_flash_erase(int argc, char * const argv[])
 {
 	int ret;
 	int dev = 0;
 	loff_t offset, len, maxsize;
 	ulong size;
-
+	unsigned long erase_start, erase_len, erase_step;
+	unsigned long erase_end = 0;
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+	unsigned long long time_s;
+	unsigned long long time_e;
+#endif
+	int percent_complete = -1;
+	
 	if (argc < 3)
 		return -1;
 
@@ -349,17 +421,108 @@ static int do_spi_flash_erase(int argc, char *const argv[])
 		       argv[0], flash->size);
 		return 1;
 	}
+	
+	erase_start = offset;
+	erase_len   = size;
+	erase_step  = flash->erase_size;
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+	time_s = get_ticks();
+#endif
+	while (size > 0) {
+		if (size < erase_step)
+			erase_step = size;
 
-	ret = spi_flash_erase(flash, offset, size);
-	printf("SF: %zu bytes @ %#x Erased: ", (size_t)size, (u32)offset);
-	if (ret)
-		printf("ERROR %d\n", ret);
-	else
-		printf("OK\n");
+		ret = spi_flash_erase(flash, offset, erase_step);
+		if (ret) {
+			printf("SPI flash %s failed\n", argv[0]);
+			return 1;
+		}
+
+		size -= erase_step;
+		offset += erase_step;
+		erase_end += erase_step;
+
+		do {
+			unsigned long long n = (unsigned long long)
+				(offset - erase_start) * 100;
+			int percent;
+
+			do_div(n, erase_len);
+			percent = (int)n;
+
+			/* output progress message only at whole percent
+			 *      * steps to reduce the number of messages printed
+			 *           * on (slow) serial consoles
+			 *                */
+			if (percent != percent_complete) {
+				percent_complete = percent;
+
+				printf("\rErasing at 0x%llx -- %3d%% complete.",
+						offset, percent);
+			}
+		} while (0);
+	}
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+	time_e = get_ticks();
+#endif
+	puts("\n");
+
+	printf("SF: %zu bytes @ %#x Erased: %s\n", (size_t)erase_end, (u32)erase_start,
+			ret ? "ERROR" : "OK");
+#ifdef CONFIG_VENDOR_SPIFLASH_SPEED
+	printf("\nSF: %zu bytes @ %#x Erased cost:%lu usec;speed: %lu KB/S\n", (size_t)erase_end, (u32)erase_start,
+			(unsigned long)ticks2usec(time_e - time_s), (unsigned long)(erase_end >> 10) * 1000000 /
+			ticks2usec(time_e - time_s));
+#endif
 
 	return ret == 0 ? 0 : 1;
 }
 
+#ifdef CONFIG_SPI_BLOCK_PROTECT
+static int do_spi_flash_lock(int argc, char * const argv[])
+{
+	char *endp;
+	unsigned char level;
+	unsigned char cmp = BP_CMP_BOTTOM;
+
+	if ((argc < 1) || (argc > 2))
+		goto usage;
+
+	/* sf lock */
+	if (argc == 1) {
+		spi_flash_lock(0, 0, BP_OP_GET);
+		puts("\n");
+		goto usage;
+	}
+
+	/* sf lock all/level */
+	if (argc == 2) {
+		if (strcmp(argv[1], "all") == 0) {
+			level = flash->bp_level_max;
+		} else {
+			level = simple_strtoul(argv[1], &endp, 0);
+			if (level > flash->bp_level_max)
+				goto usage;
+			if (*endp != 0)
+				goto usage;
+		}
+	}
+
+	spi_flash_lock(cmp, level, BP_OP_SET);
+
+	return 0;
+usage:
+	puts("\tsf lock level/all\n");
+	printf("Usage:\n\t all: level(%d), lock all blocks.\n",
+			flash->bp_level_max);
+	puts("\tlevel(0): unlock all blocks.\n");
+	printf("\tset spi nor chip block protection level(0 - %d).\n",
+			flash->bp_level_max);
+	printf("\tAs usual: lock_len = chipsize >> (%d - level)\n",
+			flash->bp_level_max);
+	return 1;
+}
+#else
 static int do_spi_protect(int argc, char *const argv[])
 {
 	int ret = 0;
@@ -390,6 +553,7 @@ static int do_spi_protect(int argc, char *const argv[])
 
 	return ret == 0 ? 0 : 1;
 }
+#endif /* CONFIG_SPI_BLOCK_PROTECT */
 
 enum {
 	STAGE_ERASE,
@@ -585,8 +749,13 @@ static int do_spi_flash(struct cmd_tbl *cmdtp, int flag, int argc,
 		ret = do_spi_flash_read_write(argc, argv);
 	else if (strcmp(cmd, "erase") == 0)
 		ret = do_spi_flash_erase(argc, argv);
+#ifdef CONFIG_SPI_BLOCK_PROTECT
+	else if (strcmp(cmd, "lock") == 0)
+		ret = do_spi_flash_lock(argc, argv);
+#else
 	else if (strcmp(cmd, "protect") == 0)
 		ret = do_spi_protect(argc, argv);
+#endif
 	else if (IS_ENABLED(CONFIG_CMD_SF_TEST) && !strcmp(cmd, "test"))
 		ret = do_spi_flash_test(argc, argv);
 	else
@@ -617,7 +786,10 @@ static const char long_help[] =
 	"					  at `addr' to flash at `offset'\n"
 	"					  or to start of mtd `partition'\n"
 	"sf protect lock/unlock sector len	- protect/unprotect 'len' bytes starting\n"
-	"					  at address 'sector'"
+	"					  at address 'sector'\n"
+#ifdef CONFIG_SPI_BLOCK_PROTECT
+    "sf lock level|all      - set spi block protection level\n"
+#endif
 #ifdef CONFIG_CMD_SF_TEST
 	"\nsf test offset len		- run a very basic destructive test"
 #endif

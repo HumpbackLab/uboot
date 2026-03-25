@@ -259,3 +259,12 @@ $(obj)/license_data_size.h: $(srctree)/Licenses/gpl-2.0.txt FORCE
 	$(call filechk,data_size)
 
 CFLAGS_ethsw.o := -Wno-enum-conversion
+
+# osd command
+sinclude $(srctree)/cmd/Makefile-otproduct
+
+obj-$(CONFIG_CMD_CREAD) += cmd_cycle.o
+obj-$(CONFIG_CMD_UGZIP) += cmd_ugzip.o
+obj-$(CONFIG_CMD_COPYENV) += nvcopy.o
+# CONFIG_CMD_IPC
+obj-$(CONFIG_ARCH_BSP) += vendor/

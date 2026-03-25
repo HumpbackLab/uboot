@@ -136,6 +136,7 @@ static int init_baud_rate(void)
 	return 0;
 }
 
+#ifndef CONFIG_MINI_BOOT
 static int display_text_info(void)
 {
 #if !defined(CONFIG_SANDBOX) && !defined(CONFIG_EFI_APP)
@@ -156,6 +157,8 @@ static int display_text_info(void)
 
 	return 0;
 }
+#endif /* CONFIG_MINI_BOOT */
+
 
 #ifdef CONFIG_SYSRESET
 static int print_resetinfo(void)
@@ -208,12 +211,15 @@ static int print_cpuinfo(void)
 }
 #endif
 
+#ifndef CONFIG_MINI_BOOT
 static int announce_dram_init(void)
 {
 	puts("DRAM:  ");
 	return 0;
 }
+#endif
 
+#ifdef DEBUG
 static int show_dram_config(void)
 {
 	unsigned long long size;
@@ -224,18 +230,18 @@ static int show_dram_config(void)
 		size += gd->bd->bi_dram[i].size;
 		debug("Bank #%d: %llx ", i,
 		      (unsigned long long)(gd->bd->bi_dram[i].start));
-#ifdef DEBUG
 		print_size(gd->bd->bi_dram[i].size, "\n");
-#endif
 	}
 	debug("\nDRAM:  ");
-
+/*
 	print_size(size, "");
 	board_add_ram_info(0);
 	putc('\n');
+*/
 
 	return 0;
 }
+#endif
 
 __weak int dram_init_banksize(void)
 {
@@ -281,16 +287,16 @@ static int setup_mon_len(void)
 	return 0;
 }
 
+#if CONFIG_IS_ENABLED(HANDOFF)
 static int setup_spl_handoff(void)
 {
-#if CONFIG_IS_ENABLED(HANDOFF)
 	gd->spl_handoff = bloblist_find(BLOBLISTT_U_BOOT_SPL_HANDOFF,
 					sizeof(struct spl_handoff));
 	debug("Found SPL hand-off info %p\n", gd->spl_handoff);
-#endif
 
 	return 0;
 }
+#endif
 
 __weak int arch_cpu_init(void)
 {
@@ -386,6 +392,7 @@ __weak int arch_reserve_mmu(void)
 	return 0;
 }
 
+#ifndef CONFIG_MINI_BOOT
 static int reserve_video(void)
 {
 #ifdef CONFIG_DM_VIDEO
@@ -411,7 +418,9 @@ static int reserve_video(void)
 
 	return 0;
 }
+#endif
 
+#ifndef CONFIG_MINI_BOOT
 static int reserve_trace(void)
 {
 #ifdef CONFIG_TRACE
@@ -423,6 +432,7 @@ static int reserve_trace(void)
 
 	return 0;
 }
+#endif
 
 static int reserve_uboot(void)
 {
@@ -537,19 +547,19 @@ static int reserve_fdt(void)
 	return 0;
 }
 
+#ifdef CONFIG_BOOTSTAGE
 static int reserve_bootstage(void)
 {
-#ifdef CONFIG_BOOTSTAGE
 	int size = bootstage_get_size();
 
 	gd->start_addr_sp = reserve_stack_aligned(size);
 	gd->new_bootstage = map_sysmem(gd->start_addr_sp, size);
 	debug("Reserving %#x Bytes for bootstage at: %08lx\n", size,
 	      gd->start_addr_sp);
-#endif
 
 	return 0;
 }
+#endif
 
 __weak int arch_reserve_stacks(void)
 {
@@ -568,25 +578,27 @@ static int reserve_stacks(void)
 	return arch_reserve_stacks();
 }
 
+#ifdef CONFIG_BLOBLIST
 static int reserve_bloblist(void)
 {
-#ifdef CONFIG_BLOBLIST
 	/* Align to a 4KB boundary for easier reading of addresses */
 	gd->start_addr_sp = ALIGN_DOWN(gd->start_addr_sp -
 				       CONFIG_BLOBLIST_SIZE_RELOC, 0x1000);
 	gd->new_bloblist = map_sysmem(gd->start_addr_sp,
 				      CONFIG_BLOBLIST_SIZE_RELOC);
-#endif
 
 	return 0;
 }
+#endif
 
+#ifdef DEBUG
 static int display_new_sp(void)
 {
 	debug("New Stack Pointer is: %08lx\n", gd->start_addr_sp);
 
 	return 0;
 }
+#endif
 
 __weak int arch_setup_bdinfo(void)
 {
@@ -634,9 +646,9 @@ static int reloc_fdt(void)
 	return 0;
 }
 
+#ifdef CONFIG_BOOTSTAGE
 static int reloc_bootstage(void)
 {
-#ifdef CONFIG_BOOTSTAGE
 	if (gd->flags & GD_FLG_SKIP_RELOC)
 		return 0;
 	if (gd->new_bootstage) {
@@ -648,14 +660,14 @@ static int reloc_bootstage(void)
 		gd->bootstage = gd->new_bootstage;
 		bootstage_relocate();
 	}
-#endif
 
 	return 0;
 }
+#endif
 
+#ifdef CONFIG_BLOBLIST
 static int reloc_bloblist(void)
 {
-#ifdef CONFIG_BLOBLIST
 	/*
 	 * Relocate only if we are supposed to send it
 	 */
@@ -673,10 +685,10 @@ static int reloc_bloblist(void)
 			       gd->bloblist, size);
 		gd->bloblist = gd->new_bloblist;
 	}
-#endif
 
 	return 0;
 }
+#endif
 
 static int setup_reloc(void)
 {
@@ -694,18 +706,30 @@ static int setup_reloc(void)
 		gd->reloc_off = gd->relocaddr - CONFIG_SYS_TEXT_BASE;
 #endif
 #endif
+#ifdef CONFIG_MINI_BOOT
+	} else {
+		gd->relocaddr =  (unsigned long)__image_copy_start;
+#endif
 	}
 
 	memcpy(gd->new_gd, (char *)gd, sizeof(gd_t));
 
+#ifndef CONFIG_BSP_DISABLE_CONSOLE
 	if (gd->flags & GD_FLG_SKIP_RELOC) {
-		debug("Skipping relocation due to flag\n");
-	} else {
-		debug("Relocation Offset is: %08lx\n", gd->reloc_off);
-		debug("Relocating to %08lx, new gd at %08lx, sp at %08lx\n",
-		      gd->relocaddr, (ulong)map_to_sysmem(gd->new_gd),
-		      gd->start_addr_sp);
+#ifndef CONFIG_MINI_BOOT
+		printf("Skipping relocation due to flag\n");
+		printf("new gd relocaddr is: %08lx\n", gd->new_gd->relocaddr);
+#endif
 	}
+
+#ifndef CONFIG_MINI_BOOT
+	printf("Relocation Offset is: %08lx\n", gd->reloc_off);
+	printf("Relocating to %08lx, new gd at %08lx, sp at %08lx\n",
+	      gd->relocaddr, (ulong)map_to_sysmem(gd->new_gd),
+	      gd->start_addr_sp);
+#endif
+
+#endif
 
 	return 0;
 }
@@ -750,6 +774,7 @@ static int jump_to_copy(void)
 }
 #endif
 
+#ifdef ENABLE_BOOTSTAGE
 /* Record the board_init_f() bootstage (after arch_cpu_init()) */
 static int initf_bootstage(void)
 {
@@ -775,7 +800,7 @@ static int initf_bootstage(void)
 
 	return 0;
 }
-
+#endif
 static int initf_dm(void)
 {
 #if defined(CONFIG_DM) && CONFIG_VAL(SYS_MALLOC_F_LEN)
@@ -813,10 +838,12 @@ __weak int clear_bss(void)
 	return 0;
 }
 
+#ifndef CONFIG_MINI_BOOT
 static int misc_init_f(void)
 {
 	return event_notify_null(EVT_MISC_INIT_F);
 }
+#endif
 
 static const init_fnc_t init_sequence_f[] = {
 	setup_mon_len,
@@ -828,20 +855,26 @@ static const init_fnc_t init_sequence_f[] = {
 #endif
 	initf_malloc,
 	log_init,
+#ifdef ENABLE_BOOTSTAGE
 	initf_bootstage,	/* uses its own timer, so does not need DM */
+#endif
 	event_init,
 #ifdef CONFIG_BLOBLIST
 	bloblist_init,
 #endif
+#if CONFIG_IS_ENABLED(HANDOFF)
 	setup_spl_handoff,
+#endif
 #if defined(CONFIG_CONSOLE_RECORD_INIT_F)
 	console_record_init,
 #endif
 #if defined(CONFIG_HAVE_FSP)
 	arch_fsp_init,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	arch_cpu_init,		/* basic arch cpu dependent setup */
 	mach_cpu_init,		/* SoC/machine dependent CPU setup */
+#endif
 	initf_dm,
 #if defined(CONFIG_BOARD_EARLY_INIT_F)
 	board_early_init_f,
@@ -851,7 +884,9 @@ static const init_fnc_t init_sequence_f[] = {
 	get_clocks,		/* get CPU and bus clocks (etc.) */
 #endif
 #if !defined(CONFIG_M68K)
+#ifndef CONFIG_MINI_BOOT
 	timer_init,		/* initialize timer */
+#endif /* CONFIG_MINI_BOOT */
 #endif
 #if defined(CONFIG_BOARD_POSTCLK_INIT)
 	board_postclk_init,
@@ -860,14 +895,18 @@ static const init_fnc_t init_sequence_f[] = {
 	init_baud_rate,		/* initialze baudrate settings */
 	serial_init,		/* serial communications setup */
 	console_init_f,		/* stage 1 init of console */
+#ifndef CONFIG_MINI_BOOT
 	display_options,	/* say that we are here */
 	display_text_info,	/* show debugging info if required */
 	checkcpu,
+#endif /* CONFIG_MINI_BOOT */
 #if defined(CONFIG_SYSRESET)
 	print_resetinfo,
 #endif
 #if defined(CONFIG_DISPLAY_CPUINFO)
+#ifndef CONFIG_MINI_BOOT
 	print_cpuinfo,		/* display cpu info (and speed) */
+#endif /* CONFIG_MINI_BOOT */
 #endif
 #if defined(CONFIG_DTB_RESELECT)
 	embedded_dtb_select,
@@ -876,29 +915,39 @@ static const init_fnc_t init_sequence_f[] = {
 	show_board_info,
 #endif
 	INIT_FUNC_WATCHDOG_INIT
+#ifndef CONFIG_MINI_BOOT
 	misc_init_f,
 	INIT_FUNC_WATCHDOG_RESET
+#endif /* CONFIG_MINI_BOOT */
 #if CONFIG_IS_ENABLED(SYS_I2C_LEGACY)
 	init_func_i2c,
 #endif
 #if defined(CONFIG_VID) && !defined(CONFIG_SPL)
 	init_func_vid,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	announce_dram_init,
+#endif /* CONFIG_MINI_BOOT */
 	dram_init,		/* configure available RAM banks */
 #ifdef CONFIG_POST
 	post_init_f,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	INIT_FUNC_WATCHDOG_RESET
+#endif /* CONFIG_MINI_BOOT */
 #if defined(CONFIG_SYS_DRAM_TEST)
 	testdram,
 #endif /* CONFIG_SYS_DRAM_TEST */
+#ifndef CONFIG_MINI_BOOT
 	INIT_FUNC_WATCHDOG_RESET
+#endif /* CONFIG_MINI_BOOT */
 
 #ifdef CONFIG_POST
 	init_post,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	INIT_FUNC_WATCHDOG_RESET
+#endif /* CONFIG_MINI_BOOT */
 	/*
 	 * Now that we have DRAM mapped and working, we can
 	 * relocate the code and continue running from DRAM.
@@ -920,32 +969,52 @@ static const init_fnc_t init_sequence_f[] = {
 #endif
 	reserve_round_4k,
 	arch_reserve_mmu,
+#ifndef CONFIG_MINI_BOOT
 	reserve_video,
 	reserve_trace,
+#endif
 	reserve_uboot,
 	reserve_malloc,
 	reserve_board,
 	reserve_global_data,
 	reserve_fdt,
+#ifdef CONFIG_BOOTSTAGE
 	reserve_bootstage,
+#endif
+#ifdef CONFIG_BLOBLIST
 	reserve_bloblist,
+#endif
+#ifndef CONFIG_MINI_BOOT
 	reserve_arch,
+#endif
 	reserve_stacks,
 	dram_init_banksize,
+#ifdef DEBUG
 	show_dram_config,
+#endif
+#ifndef CONFIG_MINI_BOOT
 	INIT_FUNC_WATCHDOG_RESET
 	setup_bdinfo,
+#endif
+#ifdef DEBUG
 	display_new_sp,
+#endif
 	INIT_FUNC_WATCHDOG_RESET
 	reloc_fdt,
+#ifdef CONFIG_BOOTSTAGE
 	reloc_bootstage,
+#endif
+#ifdef CONFIG_BLOBLIST
 	reloc_bloblist,
+#endif
 	setup_reloc,
 #if defined(CONFIG_X86) || defined(CONFIG_ARC)
 	copy_uboot_to_ram,
 	do_elf_reloc_fixups,
 #endif
+#ifndef CONFIG_MINI_BOOT
 	clear_bss,
+#endif
 #if !defined(CONFIG_ARM) && !defined(CONFIG_SANDBOX) && \
 		!CONFIG_IS_ENABLED(X86_64)
 	jump_to_copy,
@@ -956,6 +1025,9 @@ static const init_fnc_t init_sequence_f[] = {
 void board_init_f(ulong boot_flags)
 {
 	gd->flags = boot_flags;
+#ifdef CONFIG_MINI_BOOT
+	gd->flags = gd->flags | GD_FLG_SKIP_RELOC;
+#endif
 	gd->have_console = 0;
 
 	if (initcall_run_list(init_sequence_f))

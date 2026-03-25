@@ -316,6 +316,7 @@ bool str2long(const char *p, ulong *num);
  * @hz: Value to convert
  */
 char *strmhz(char *buf, unsigned long hz);
+char *ultohstr(unsigned long long size);
 
 /**
  * str_to_upper() - Convert a string to upper case

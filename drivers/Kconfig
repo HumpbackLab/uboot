@@ -82,6 +82,8 @@ source "drivers/phy/allwinner/Kconfig"
 
 source "drivers/phy/marvell/Kconfig"
 
+source "drivers/phy/vendor/Kconfig"
+
 source "drivers/phy/socionext/Kconfig"
 
 source "drivers/pinctrl/Kconfig"
@@ -145,6 +147,8 @@ source "drivers/w1-eeprom/Kconfig"
 source "drivers/watchdog/Kconfig"
 
 source "drivers/xen/Kconfig"
+
+source "drivers/vendor/Kconfig"
 
 config PHYS_TO_BUS
 	bool "Custom physical to bus address mapping"

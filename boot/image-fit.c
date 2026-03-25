@@ -1919,8 +1919,9 @@ int fit_conf_get_prop_node(const void *fit, int noffset,
 
 static int fit_image_select(const void *fit, int rd_noffset, int verify)
 {
+#ifndef CONFIG_MINI_BOOT
 	fit_image_print(fit, rd_noffset, "   ");
-
+#endif
 	if (verify) {
 		puts("   Verifying Hash Integrity ... ");
 		if (!fit_image_verify(fit, rd_noffset)) {
@@ -2019,8 +2020,9 @@ int fit_image_load(bootm_headers_t *images, ulong addr,
 	fit_uname_config = fit_uname_configp ? *fit_uname_configp : NULL;
 	fit_base_uname_config = NULL;
 	prop_name = fit_get_image_type_property(image_type);
+#ifndef CONFIG_MINI_BOOT
 	printf("## Loading %s from FIT Image at %08lx ...\n", prop_name, addr);
-
+#endif
 	bootstage_mark(bootstage_id + BOOTSTAGE_SUB_FORMAT);
 	ret = fit_check_format(fit, IMAGE_SIZE_INVAL);
 	if (ret) {
@@ -2056,7 +2058,9 @@ int fit_image_load(bootm_headers_t *images, ulong addr,
 		}
 
 		fit_base_uname_config = fdt_get_name(fit, cfg_noffset, NULL);
+#ifndef CONFIG_MINI_BOOT
 		printf("   Using '%s' configuration\n", fit_base_uname_config);
+#endif
 		/* Remember this config */
 		if (image_type == IH_TYPE_KERNEL)
 			images->fit_uname_cfg = fit_base_uname_config;
@@ -2083,9 +2087,9 @@ int fit_image_load(bootm_headers_t *images, ulong addr,
 		bootstage_error(bootstage_id + BOOTSTAGE_SUB_SUBNODE);
 		return -ENOENT;
 	}
-
+#ifndef CONFIG_MINI_BOOT
 	printf("   Trying '%s' %s subimage\n", fit_uname, prop_name);
-
+#endif
 	ret = fit_image_select(fit, noffset, images->verify);
 	if (ret) {
 		bootstage_error(bootstage_id + BOOTSTAGE_SUB_HASH);
@@ -2196,9 +2200,10 @@ int fit_image_load(bootm_headers_t *images, ulong addr,
 			printf("Error: %s overwritten\n", prop_name);
 			return -EXDEV;
 		}
-
+#ifndef CONFIG_MINI_BOOT
 		printf("   Loading %s from 0x%08lx to 0x%08lx\n",
 		       prop_name, data, load);
+#endif
 	} else {
 		load = data;	/* No load address specified */
 	}

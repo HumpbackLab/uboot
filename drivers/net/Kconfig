@@ -4,7 +4,7 @@ source "drivers/net/fsl-mc/Kconfig"
 source "drivers/net/bnxt/Kconfig"
 
 config ETH
-	def_bool y
+	def_bool y if !MINI_BOOT
 
 config DM_ETH
 	bool "Enable Driver Model for Ethernet drivers"
@@ -836,6 +836,18 @@ config HIGMACV300_ETH
 	help
 	  This driver supports HIGMACV300 Ethernet controller found on
 	  HiSilicon SoCs.
+
+config SFV300_ETH
+	bool "Fast Ethernet Controller"
+	help
+	  This driver supports SFV300 Ethernet controller found on
+	  SoCs.
+
+config GMACV300_ETH
+	bool "Gigabit Ethernet Controller"
+	help
+	  This driver supports GMACV300 Ethernet controller found on
+	  SoCs.
 
 config FSL_ENETC
 	bool "NXP ENETC Ethernet controller"

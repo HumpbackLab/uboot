@@ -47,6 +47,8 @@
 #endif
 #include <asm/io.h>
 #include <linux/errno.h>
+#include <nfc_common.h>
+#include "securec.h"
 
 /* Define default oob placement schemes for large and small page devices */
 #ifndef CONFIG_SYS_NAND_DRIVER_ECC_LAYOUT
@@ -1437,8 +1439,14 @@ int nand_erase_op(struct nand_chip *chip, unsigned int eraseblock)
 	if (status < 0)
 		return status;
 
-	if (status & NAND_STATUS_FAIL)
+	if (status & NAND_STATUS_FAIL) {
+#if defined(CONFIG_FMC_SPI_NAND) || defined(CONFIG_FMC_NAND)
+		printf("\nmakbad erase fail blk: 0x%x\n", page * mtd->writesize);
+		chip->block_markbad(mtd, page * mtd->writesize);
+#endif
 		return -EIO;
+	}
+
 
 	return 0;
 }
@@ -3205,6 +3213,10 @@ static int nand_do_write_ops(struct mtd_info *mtd, loff_t to,
 	int ret;
 	int oob_required = oob ? 1 : 0;
 
+#if defined(CONFIG_FMC_SPI_NAND)|| defined(CONFIG_FMC_NAND)
+    oob_required = 1;
+#endif
+
 	ops->retlen = 0;
 	if (!writelen)
 		return 0;
@@ -4388,6 +4400,14 @@ static bool find_full_id_nand(struct mtd_info *mtd, struct nand_chip *chip,
 	return false;
 }
 
+/* The info for burn */
+static struct mtd_info_ex nand_info_ex = {.type = 0, };
+
+struct mtd_info_ex *get_nand_info(void)
+{
+	return &nand_info_ex;
+}
+
 /*
  * Get the flash and manufacturer id and lookup if the type is supported.
  */
@@ -4438,6 +4458,11 @@ struct nand_flash_dev *nand_get_flash_type(struct mtd_info *mtd,
 		return ERR_PTR(-ENODEV);
 	}
 
+#ifdef CONFIG_FMC
+	if (get_flash_type)
+		type = get_flash_type(mtd, chip, id_data);
+#endif
+
 	if (!type)
 		type = nand_flash_ids;
 
@@ -4485,6 +4510,11 @@ struct nand_flash_dev *nand_get_flash_type(struct mtd_info *mtd,
 	if (*maf_id != NAND_MFR_SAMSUNG && !type->pagesize)
 		chip->options &= ~NAND_SAMSUNG_LP_OPTIONS;
 ident_done:
+#ifdef CONFIG_FMC
+	if (nand_oob_resize
+			&& nand_oob_resize(mtd))
+		return ERR_PTR(-ENODEV);
+#endif
 
 	/* Try to identify manufacturer */
 	for (maf_idx = 0; nand_manuf_ids[maf_idx].id != 0x0; maf_idx++) {
@@ -4508,6 +4538,40 @@ ident_done:
 			   (chip->options & NAND_BUSWIDTH_16) ? 16 : 8,
 			   busw ? 16 : 8);
 		return ERR_PTR(-EINVAL);
+	}
+
+	if (nand_info_ex.type == 0) {
+		errno_t err = -1;
+		err = memset_s(&nand_info_ex, sizeof(struct mtd_info_ex), 0, sizeof(struct mtd_info_ex));
+		if (err != EOK) {
+			pr_info("\nnand_info_ex buff memory set zero fail\n");
+			return NULL;
+		}
+		nand_info_ex.type      = MTD_NANDFLASH;
+		nand_info_ex.chipsize  = chip->chipsize;
+		nand_info_ex.erasesize = mtd->erasesize;
+		nand_info_ex.pagesize  = mtd->writesize;
+		/* smaller than nand chip space area */
+		nand_info_ex.oobsize   = mtd->oobsize;
+
+		nand_info_ex.ecctype   = mtd->ecc_strength;
+
+		nand_info_ex.id_length = type->id_len;
+		nand_info_ex.numchips  = 1;
+
+		err = memcpy_s(nand_info_ex.ids, MAX_FLASH_ID_LEN, id_data,
+				nand_info_ex.id_length);
+		if (err != EOK) {
+			pr_info("\nnand_info_ex.ids memory copy fail\n");
+			return NULL;
+		}
+		err = strncpy_s(nand_info_ex.name, MAX_FLASH_NAME_LEN, mtd->name,
+				strlen(mtd->name));
+		if (err != EOK) {
+			pr_info("\nnand_info_ex.name memory copy fail\n");
+			return NULL;
+		}
+		nand_info_ex.name[sizeof(nand_info_ex.name)-1] = '\0';
 	}
 
 	nand_decode_bbm_options(mtd, chip, id_data);
@@ -4720,6 +4784,18 @@ int nand_scan_ident(struct mtd_info *mtd, int maxchips,
 	/* Store the number of chips and calc total size for mtd */
 	chip->numchips = i;
 	mtd->size = i * chip->chipsize;
+
+	if (nand_info_ex.type != MTD_NANDFLASH)
+		BUG();
+		
+	nand_info_ex.numchips = chip->numchips;
+
+	printf("Block:%sB ", ultohstr(mtd->erasesize));
+	printf("Page:%sB ",  ultohstr(mtd->writesize));
+	printf("OOB:%sB ", ultohstr(mtd->oobsize));
+	printf("ECC:%s ", nand_ecc_name(nand_info_ex.ecctype));
+	printf("\n");
+	printf("Chipsize:");
 
 	return 0;
 }

@@ -22,6 +22,68 @@
 #include <phys2bus.h>
 #include <power/regulator.h>
 
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+static void sdhci_dumpregs(struct sdhci_host *host)
+{
+	printf("=========== REGISTER DUMP (mmc%d)===========\n", host->index);
+
+	printf("Sys addr: 0x%08x | Version:  0x%08x\n",
+			sdhci_readl(host, SDHCI_DMA_ADDRESS),
+			sdhci_readw(host, SDHCI_HOST_VERSION));
+	printf("Blk size: 0x%08x | Blk cnt:  0x%08x\n",
+			sdhci_readw(host, SDHCI_BLOCK_SIZE),
+			sdhci_readw(host, SDHCI_BLOCK_COUNT));
+	printf("Argument: 0x%08x | Trn mode: 0x%08x\n",
+			sdhci_readl(host, SDHCI_ARGUMENT),
+			sdhci_readw(host, SDHCI_TRANSFER_MODE));
+	printf("Present:  0x%08x | Host ctl: 0x%08x\n",
+			sdhci_readl(host, SDHCI_PRESENT_STATE),
+			sdhci_readb(host, SDHCI_HOST_CONTROL));
+	printf("Power:    0x%08x | Blk gap:  0x%08x\n",
+			sdhci_readb(host, SDHCI_POWER_CONTROL),
+			sdhci_readb(host, SDHCI_BLOCK_GAP_CONTROL));
+	printf("Wake-up:  0x%08x | Clock:    0x%08x\n",
+			sdhci_readb(host, SDHCI_WAKE_UP_CONTROL),
+			sdhci_readw(host, SDHCI_CLOCK_CONTROL));
+	printf("Timeout:  0x%08x | Int stat: 0x%08x\n",
+			sdhci_readb(host, SDHCI_TIMEOUT_CONTROL),
+			sdhci_readl(host, SDHCI_INT_STATUS));
+	printf("Int enab: 0x%08x | Sig enab: 0x%08x\n",
+			sdhci_readl(host, SDHCI_INT_ENABLE),
+			sdhci_readl(host, SDHCI_SIGNAL_ENABLE));
+	printf("ACMD stat:0x%08x | Slot int: 0x%08x\n",
+			sdhci_readw(host, SDHCI_ACMD12_ERR),
+			sdhci_readw(host, SDHCI_SLOT_INT_STATUS));
+	printf("Caps:     0x%08x | Caps_1:   0x%08x\n",
+			sdhci_readl(host, SDHCI_CAPABILITIES),
+			sdhci_readl(host, SDHCI_CAPABILITIES_1));
+	printf("Cmd:      0x%08x | Max curr: 0x%08x\n",
+			sdhci_readw(host, SDHCI_COMMAND),
+			sdhci_readl(host, SDHCI_MAX_CURRENT));
+	printf("Resp[0]:   0x%08x | Resp[1]:  0x%08x\n",
+			sdhci_readl(host, SDHCI_RESPONSE),
+			sdhci_readl(host, SDHCI_RESPONSE + 4));
+	printf("Resp[2]:   0x%08x | Resp[3]:  0x%08x\n",
+			sdhci_readl(host, SDHCI_RESPONSE + 8),
+			sdhci_readl(host, SDHCI_RESPONSE + 12));
+	printf("Host ctl2:0x%08x\n",
+			sdhci_readw(host, SDHCI_HOST_CONTROL2));
+
+	if (host->flags & USE_ADMA64) {
+		printf("ADMA Err:  0x%08x | ADMA Ptr: 0x%08x%08x\n",
+				sdhci_readl(host, SDHCI_ADMA_ERROR),
+			sdhci_readl(host, SDHCI_ADMA_ADDRESS_HI),
+			sdhci_readl(host, SDHCI_ADMA_ADDRESS));
+	} else if (host->flags & USE_ADMA) {
+		printf("ADMA Err:  0x%08x | ADMA Ptr: 0x%08x\n",
+				sdhci_readl(host, SDHCI_ADMA_ERROR),
+				sdhci_readl(host, SDHCI_ADMA_ADDRESS));
+	}
+
+	printf("===========================================\n");
+}
+#endif
+
 static void sdhci_reset(struct sdhci_host *host, u8 mask)
 {
 	unsigned long timeout;
@@ -140,6 +202,12 @@ static int sdhci_transfer_data(struct sdhci_host *host, struct mmc_data *data)
 		if (stat & SDHCI_INT_ERROR) {
 			pr_debug("%s: Error detected in status(0x%X)!\n",
 				 __func__, stat);
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+			sdhci_nebula_dumpregs(host);
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+			if (!host->is_tuning)
+				sdhci_dumpregs(host);
+#endif
 			return -EIO;
 		}
 		if (!transfer_done && (stat & rdy)) {
@@ -173,6 +241,11 @@ static int sdhci_transfer_data(struct sdhci_host *host, struct mmc_data *data)
 			udelay(10);
 		else {
 			printf("%s: Transfer data timeout\n", __func__);
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+			sdhci_nebula_dumpregs(host);
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+			sdhci_dumpregs(host);
+#endif
 			return -ETIMEDOUT;
 		}
 	} while (!(stat & SDHCI_INT_DATA_END));
@@ -290,7 +363,11 @@ static int sdhci_send_command(struct mmc *mmc, struct mmc_cmd *cmd,
 				data->blocksize),
 				SDHCI_BLOCK_SIZE);
 		sdhci_writew(host, data->blocks, SDHCI_BLOCK_COUNT);
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+		sdhci_nebula_config_mode(host, mode);
+#else
 		sdhci_writew(host, mode, SDHCI_TRANSFER_MODE);
+#endif
 	} else if (cmd->resp_type & MMC_RSP_BUSY) {
 		sdhci_writeb(host, 0xe, SDHCI_TIMEOUT_CONTROL);
 	}
@@ -342,6 +419,36 @@ static int sdhci_send_command(struct mmc *mmc, struct mmc_cmd *cmd,
 	else
 		return -ECOMM;
 }
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+#if CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
+static void sdhci_hs400_enhanced_stobe(struct mmc *mmc, bool enable)
+{
+	struct sdhci_host *host = mmc->priv;
+	u32 ctrl;
+
+	ctrl = sdhci_readl(host, SDHCI_EMMC_CTRL);
+	if (enable)
+		ctrl |= SDHCI_ENH_STROBE_EN;
+	else
+		ctrl &= ~SDHCI_ENH_STROBE_EN;
+
+	sdhci_writel(host, ctrl, SDHCI_EMMC_CTRL);
+}
+#endif
+#ifdef MMC_SUPPORTS_TUNING
+static int sdhci_execute_tuning(struct mmc *mmc, uint opcode)
+{
+	struct sdhci_host *host = mmc->priv;
+
+	debug("%s\n", __func__);
+
+	if (host->execute_tuning)
+		return host->execute_tuning(host, opcode);
+
+	return 0;
+}
+#endif
+#endif
 
 #if defined(CONFIG_DM_MMC) && defined(MMC_SUPPORTS_TUNING)
 static int sdhci_execute_tuning(struct udevice *dev, uint opcode)
@@ -380,6 +487,13 @@ int sdhci_set_clock(struct mmc *mmc, unsigned int clock)
 		timeout--;
 		udelay(100);
 	}
+
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+	if (host->ops && host->ops->set_clock) {
+		host->ops->set_clock(host, clock);
+		return 0;
+	}
+#endif
 
 	sdhci_writew(host, 0, SDHCI_CLOCK_CONTROL);
 
@@ -434,8 +548,10 @@ int sdhci_set_clock(struct mmc *mmc, unsigned int clock)
 		div >>= 1;
 	}
 
-	if (host->ops && host->ops->set_clock)
-		host->ops->set_clock(host, div);
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	if (host->set_clock)
+		return host->set_clock(host, clock);
+#endif
 
 	clk |= (div & SDHCI_DIV_MASK) << SDHCI_DIVIDER_SHIFT;
 	clk |= ((div & SDHCI_DIV_HI_MASK) >> SDHCI_DIV_MASK_LEN)
@@ -500,8 +616,18 @@ void sdhci_set_uhs_timing(struct sdhci_host *host)
 	reg &= ~SDHCI_CTRL_UHS_MASK;
 
 	switch (mmc->selected_mode) {
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	case MMC_HS:
+	case MMC_HS_52:
+	case SD_HS:
+	case UHS_SDR25:
+		reg |= SDHCI_CTRL_UHS_SDR25;
+		break;
+	case UHS_SDR50:
+#else
 	case UHS_SDR50:
 	case MMC_HS_52:
+#endif
 		reg |= SDHCI_CTRL_UHS_SDR50;
 		break;
 	case UHS_DDR50:
@@ -629,8 +755,13 @@ static int sdhci_set_ios(struct mmc *mmc)
 	struct sdhci_host *host = mmc->priv;
 	bool no_hispd_bit = false;
 
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	if (host->set_control_reg)
+		host->set_control_reg(host);
+#else
 	if (host->ops && host->ops->set_control_reg)
 		host->ops->set_control_reg(host);
+#endif
 
 	if (mmc->clock != host->clock)
 		sdhci_set_clock(mmc, mmc->clock);
@@ -717,6 +848,14 @@ static int sdhci_init(struct mmc *mmc)
 #endif
 
 	sdhci_set_power(host, fls(mmc->cfg->voltages) - 1);
+
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+	if (host->ops->extra_init)
+		host->ops->extra_init(host);
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	if (host->priv_init)
+		host->priv_init(host);
+#endif
 
 	if (host->ops && host->ops->get_cd)
 		host->ops->get_cd(host);
@@ -828,10 +967,60 @@ const struct dm_mmc_ops sdhci_ops = {
 #endif
 };
 #else
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+static int sdhci_wait_dat0(struct mmc *mmc, int state,
+			   int timeout_us)
+{
+	int tmp;
+	struct sdhci_host *host = mmc->priv;
+	unsigned long timeout = timer_get_us() + timeout_us;
+
+	// readx_poll_timeout is unsuitable because sdhci_readl accepts
+	// two arguments
+	do {
+		tmp = sdhci_readl(host, SDHCI_PRESENT_STATE);
+		if (!!(tmp & SDHCI_DATA_0_LVL_MASK) == !!state)
+			return 0;
+	} while (!timeout_us || !time_after(timer_get_us(), timeout));
+
+	return -ETIMEDOUT;
+}
+#endif
+
+#if (defined(CONFIG_ARCH_BSP) && !defined(CONFIG_MMC_SDHCI_NEBULA))
+static int sdhci_host_power_cycle(struct mmc *mmc)
+{
+	u8 ctrl;
+	struct sdhci_host *host = mmc->priv;
+
+	if (host->type != MMC_TYPE_MMC) {
+		ctrl = sdhci_readb(host, SDHCI_POWER_CONTROL);
+		sdhci_writeb(host, 0, SDHCI_POWER_CONTROL);
+		mdelay(100); // 100ms delay for power cycle
+		sdhci_writeb(host, ctrl, SDHCI_POWER_CONTROL);
+	}
+	return 0;
+}
+#endif
+
 static const struct mmc_ops sdhci_ops = {
 	.send_cmd	= sdhci_send_command,
 	.set_ios	= sdhci_set_ios,
 	.init		= sdhci_init,
+#ifdef CONFIG_ARCH_BSP
+	.host_power_cycle = sdhci_host_power_cycle,
+#ifdef MMC_SUPPORTS_TUNING
+	.execute_tuning	= sdhci_execute_tuning,
+#endif
+	.wait_dat0	= sdhci_wait_dat0,
+#if CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+	.set_enhanced_strobe = sdhci_enhanced_strobe,
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+	.hs400_enable_es = sdhci_hs400_enhanced_stobe,
+#endif
+#endif /* MMC_HS400_ES_SUPPORT */
+#endif /* CONFIG_ARCH_BSP */
 };
 #endif
 

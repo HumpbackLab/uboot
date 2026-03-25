@@ -15,7 +15,7 @@ NAME =
 # Do not use make's built-in rules and variables
 # (this increases performance and avoids hard-to-debug behaviour)
 MAKEFLAGS += -rR
-
+-include include/autoconf.mk
 # Determine target architecture for the sandbox
 include include/host_arch.h
 ifeq ("", "$(CROSS_COMPILE)")
@@ -37,7 +37,7 @@ else ifeq ("riscv32", $(MK_ARCH))
 else ifeq ("riscv64", $(MK_ARCH))
   export HOST_ARCH=$(HOST_ARCH_RISCV64)
 endif
-undefine MK_ARCH
+#undefine MK_ARCH   #change open souce code warning
 
 # Avoid funny character set dependencies
 unexport LC_ALL
@@ -390,7 +390,29 @@ scripts/Kbuild.include: ;
 include scripts/Kbuild.include
 
 # Make variables (CC, etc...)
+CC :=
+LD :=
+AS :=
+AR :=
+NM :=
+STRIP =
+OBJCOPY :=
+OBJDUMP :=
+READELF :=
+RANLIB :=
 
+ifneq ($(LLVM),)
+CC = clang
+LD = ld.lld
+AS = clang
+AR = llvm-ar
+NM = llvm-nm
+STRIP = llvm-strip
+OBJCOPY = llvm-objcopy
+OBJDUMP = llvm-objdump
+READELF = llvm-readelf
+RANLIB = llvm-ranlib
+else
 AS		= $(CROSS_COMPILE)as
 # Always use GNU ld
 ifneq ($(shell $(CROSS_COMPILE)ld.bfd -v 2> /dev/null),)
@@ -406,6 +428,8 @@ LDR		= $(CROSS_COMPILE)ldr
 STRIP		= $(CROSS_COMPILE)strip
 OBJCOPY		= $(CROSS_COMPILE)objcopy
 OBJDUMP		= $(CROSS_COMPILE)objdump
+endif
+CPP		= $(CC) -E
 LEX		= flex
 YACC		= bison
 AWK		= awk
@@ -422,6 +446,7 @@ DTC_MIN_VERSION	:= 010406
 
 CHECK		= sparse
 
+HW_DIR		= hw_compressed
 CHECKFLAGS     := -D__linux__ -Dlinux -D__STDC__ -Dunix -D__unix__ \
 		  -Wbitwise -Wno-return-void -D__CHECK_ENDIAN__ $(CF)
 
@@ -430,7 +455,8 @@ KBUILD_CPPFLAGS := -D__KERNEL__ -D__UBOOT__
 KBUILD_CFLAGS   := -Wall -Wstrict-prototypes \
 		   -Wno-format-security \
 		   -fno-builtin -ffreestanding $(CSTD_FLAG)
-KBUILD_CFLAGS	+= -fshort-wchar -fno-strict-aliasing
+# del -fshort-wchar Compiling Options change warning
+KBUILD_CFLAGS	+= -fno-strict-aliasing
 KBUILD_AFLAGS   := -D__ASSEMBLY__
 KBUILD_LDFLAGS  :=
 
@@ -459,7 +485,7 @@ UBOOTRELEASE = $(shell cat include/config/uboot.release 2> /dev/null)
 UBOOTVERSION = $(VERSION)$(if $(PATCHLEVEL),.$(PATCHLEVEL)$(if $(SUBLEVEL),.$(SUBLEVEL)))$(EXTRAVERSION)
 
 export VERSION PATCHLEVEL SUBLEVEL UBOOTRELEASE UBOOTVERSION
-export ARCH CPU BOARD VENDOR SOC CPUDIR BOARDDIR
+export ARCH CPU BOARD VENDOR SOC CPUDIR BOARDDIR VENDER_CHIP
 export CONFIG_SHELL HOSTCC KBUILD_HOSTCFLAGS CROSS_COMPILE AS LD CC
 export CPP AR NM LDR STRIP OBJCOPY OBJDUMP KBUILD_HOSTLDFLAGS KBUILD_HOSTLDLIBS
 export MAKE LEX YACC AWK PERL PYTHON PYTHON2 PYTHON3
@@ -682,7 +708,11 @@ LDPPFLAGS	+= -ansi
 endif
 
 ifdef CONFIG_CC_OPTIMIZE_FOR_SIZE
+ifneq ($(LLVM), )
+KBUILD_CFLAGS	+= -Oz
+else
 KBUILD_CFLAGS	+= -Os
+endif
 endif
 
 ifdef CONFIG_CC_OPTIMIZE_FOR_SPEED
@@ -822,27 +852,35 @@ libs-y += common/
 libs-$(CONFIG_OF_EMBED) += dts/
 libs-y += env/
 libs-y += lib/
-libs-y += fs/
-libs-y += net/
-libs-y += disk/
+ifndef CONFIG_MINI_BOOT
+libs-$(CONFIG_PARTITIONS) += fs/
+libs-$(CONFIG_NET) += net/
+libs-$(CONFIG_PARTITIONS) += disk/
+endif
 libs-y += drivers/
 libs-$(CONFIG_SYS_FSL_DDR) += drivers/ddr/fsl/
 libs-$(CONFIG_SYS_FSL_MMDC) += drivers/ddr/fsl/
 libs-$(CONFIG_$(SPL_)ALTERA_SDRAM) += drivers/ddr/altera/
-libs-y += drivers/usb/cdns3/
-libs-y += drivers/usb/dwc3/
-libs-y += drivers/usb/common/
-libs-y += drivers/usb/emul/
-libs-y += drivers/usb/eth/
+
+ifndef CONFIG_MINI_BOOT
+libs-$(CONFIG_USB) += drivers/usb/hiusbc/
+libs-$(CONFIG_USB) += drivers/usb/cdns3/
+libs-$(CONFIG_USB) += drivers/usb/dwc3/
+libs-$(CONFIG_USB) += drivers/usb/common/
+libs-$(CONFIG_USB) += drivers/usb/emul/
+libs-$(CONFIG_USB) += drivers/usb/eth/
 libs-$(CONFIG_USB_DEVICE) += drivers/usb/gadget/
 libs-$(CONFIG_USB_GADGET) += drivers/usb/gadget/
 libs-$(CONFIG_USB_GADGET) += drivers/usb/gadget/udc/
-libs-y += drivers/usb/host/
+libs-$(CONFIG_USB_GADGET) += drivers/usb/gadget/udc3/
+libs-$(CONFIG_USB_HOST) += drivers/usb/host/
 libs-y += drivers/usb/mtu3/
-libs-y += drivers/usb/musb/
-libs-y += drivers/usb/musb-new/
-libs-y += drivers/usb/phy/
-libs-y += drivers/usb/ulpi/
+libs-$(CONFIG_USB) += drivers/usb/musb/
+libs-$(CONFIG_USB) += drivers/usb/musb-new/
+libs-$(CONFIG_USB) += drivers/usb/phy/
+libs-$(CONFIG_USB) += drivers/usb/ulpi/
+endif
+
 ifdef CONFIG_POST
 libs-y += post/
 endif
@@ -851,6 +889,24 @@ libs-$(CONFIG_UT_ENV) += test/env/
 libs-$(CONFIG_UT_OPTEE) += test/optee/
 libs-$(CONFIG_UT_OVERLAY) += test/overlay/
 
+# for ot_osd
+sinclude Makefile-otproduct
+
+ifdef CONFIG_SECURITY_SUBSYS_ENABLE
+libs-$(CONFIG_SECURITY_SUBSYS_ENABLE) += product/security_subsys/
+libs-$(CONFIG_WRITE_OTP_CMD) += product/write_otp/
+endif
+libs-$(CONFIG_VERIFY_BOOT_ENABLE) += product/verify_boot/
+
+libs-$(CONFIG_I2C_BSP) += product/i2c/
+
+libs-$(CONFIG_AUTO_UPDATE) += product/update/
+
+ifeq ($(CONFIG_SECURE_BOOT_SUPPORT),y)
+libs-y+= product/secureboot/
+endif
+
+libs-y += securec/src/
 libs-y += $(if $(BOARDDIR),board/$(BOARDDIR)/)
 
 libs-y := $(sort $(libs-y))
@@ -869,7 +925,11 @@ u-boot-main := $(libs-y)
 ifeq ($(CONFIG_USE_PRIVATE_LIBGCC),y)
 PLATFORM_LIBGCC = arch/$(ARCH)/lib/lib.a
 else
+ifneq ($(LLVM),)
+PLATFORM_LIBGCC :=
+else
 PLATFORM_LIBGCC := -L $(shell dirname `$(CC) $(c_flags) -print-libgcc-file-name`) -lgcc
+endif
 endif
 PLATFORM_LIBS += $(PLATFORM_LIBGCC)
 
@@ -934,8 +994,11 @@ cmd_static_rela =
 endif
 
 # Always append INPUTS so that arch config.mk's can add custom ones
+ifneq ($(LLVM),)
+INPUTS-y += u-boot.bin u-boot.sym System.map binary_size_check
+else
 INPUTS-y += u-boot.srec u-boot.bin u-boot.sym System.map binary_size_check
-
+endif
 INPUTS-$(CONFIG_ONENAND_U_BOOT) += u-boot-onenand.bin
 ifeq ($(CONFIG_SPL_FSL_PBL),y)
 INPUTS-$(CONFIG_RAMBOOT_PBL) += u-boot-with-spl-pbl.bin
@@ -1029,9 +1092,14 @@ CHECKFLAGS += $(if $(CONFIG_CPU_BIG_ENDIAN),-mbig-endian,-mlittle-endian)
 # the checker needs the correct machine size
 CHECKFLAGS += $(if $(CONFIG_64BIT),-m64,-m32)
 
+GAPFILL :=
+ifneq ($(LLVM),)
+else
+GAPFILL := --gap-fill=0xff
+endif
 # Normally we fill empty space with 0xff
 quiet_cmd_objcopy = OBJCOPY $@
-cmd_objcopy = $(OBJCOPY) --gap-fill=0xff $(OBJCOPYFLAGS) \
+cmd_objcopy = $(OBJCOPY) $(GAPFILL) $(OBJCOPYFLAGS) \
 	$(OBJCOPYFLAGS_$(@F)) $< $@
 
 # Provide a version which does not do this, for use by EFI
@@ -1065,9 +1133,9 @@ cmd_lzma = lzma -c -z -k -9 $< > $@
 
 cfg: u-boot.cfg
 
-quiet_cmd_cfgcheck = CFGCHK  $2
-cmd_cfgcheck = $(srctree)/scripts/check-config.sh $2 \
-		$(srctree)/scripts/config_whitelist.txt $(srctree)
+#quiet_cmd_cfgcheck = CFGCHK  $2
+#cmd_cfgcheck = $(srctree)/scripts/check-config.sh $2 \
+#		$(srctree)/scripts/config_whitelist.txt $(srctree)
 
 quiet_cmd_ofcheck = OFCHK   $2
 cmd_ofcheck = $(srctree)/scripts/check-of.sh $2 \
@@ -1227,7 +1295,17 @@ endif
 ifeq ($(CONFIG_MULTI_DTB_FIT),y)
 IMX_DEPS = u-boot-fit-dtb.bin
 endif
+.PHONY: u-boot-z.bin
+u-boot-z.bin: $(CURDIR)/u-boot.bin
+	make -C $(CURDIR)/arch/$(ARCH)/cpu/$(CPU)/$(SOC)/$(HW_DIR)/ \
+		CROSS_COMPILE=$(CROSS_COMPILE) \
+		BINIMAGE=$(CURDIR)/u-boot.bin TOPDIR=$(CURDIR)
 
+.PHONY: u-boot-z.clean
+u-boot-z.clean:
+	pushd $(CURDIR)/arch/$(ARCH)/cpu/$(CPU)/$(SOC)/$(HW_DIR);\
+	make CROSS_COMPILE=$(CROSS_COMPILE) clean;\
+	popd
 %.imx: $(IMX_DEPS) %.bin
 	$(Q)$(MAKE) $(build)=arch/arm/mach-imx $@
 	$(BOARD_SIZE_CHECK)
@@ -1505,7 +1583,7 @@ endif
 
 ifeq ($(CONFIG_ARM64),y)
 OBJCOPYFLAGS_u-boot-rockchip.bin = -I binary -O binary \
-	--pad-to=$(CONFIG_SPL_PAD_TO) --gap-fill=0xff
+	--pad-to=$(CONFIG_SPL_PAD_TO) $(GAPFILL)
 u-boot-rockchip.bin: idbloader.img u-boot.itb FORCE
 	$(call if_changed,pad_cat)
 endif # CONFIG_ARM64
@@ -1697,7 +1775,7 @@ endif
 endif
 
 OBJCOPYFLAGS_u-boot-with-spl-pbl.bin = -I binary -O binary --pad-to=$(CONFIG_SPL_PAD_TO) \
-			  --gap-fill=0xff
+			  $(GAPFILL)
 
 u-boot-with-spl-pbl.bin: spl/u-boot-spl.pbl $(UBOOT_BINLOAD) FORCE
 	$(call if_changed,pad_cat)
@@ -1709,7 +1787,7 @@ u-boot-with-spl-pbl.bin: spl/u-boot-spl.pbl $(UBOOT_BINLOAD) FORCE
 # the SPL image to the end.
 
 OBJCOPYFLAGS_u-boot-img-spl-at-end.bin := -I binary -O binary \
-	--pad-to=$(CONFIG_UBOOT_PAD_TO) --gap-fill=0xff
+	--pad-to=$(CONFIG_UBOOT_PAD_TO) $(GAPFILL)
 u-boot-img-spl-at-end.bin: u-boot.img spl/u-boot-spl.bin FORCE
 	$(call if_changed,pad_cat)
 
@@ -1965,7 +2043,12 @@ prepare0: archprepare FORCE
 	$(Q)$(MAKE) $(build)=.
 
 # All the preparing..
+ifneq ($(and $(CONFIG_ARCH_BSP),$(CONFIG_DDR_TRAINING_V2)),)
+prepare: ddr_training_prepare
+ddr_training_prepare: prepare0
+else
 prepare: prepare0
+endif
 
 # Generate some files
 # ---------------------------------------------------------------------------
@@ -2239,12 +2322,16 @@ PHONY += $(clean-dirs) clean archclean
 $(clean-dirs):
 	$(Q)$(MAKE) $(clean)=$(patsubst _clean_%,%,$@)
 
+ifneq ($(and $(CONFIG_ARCH_BSP),$(CONFIG_DDR_TRAINING_V2)),)
+clean: $(clean-dirs) ddr_training_clean
+else
 clean: $(clean-dirs)
+endif
 	$(call cmd,rmdirs)
 	$(call cmd,rmfiles)
 	@find $(if $(KBUILD_EXTMOD), $(KBUILD_EXTMOD), .) $(RCS_FIND_IGNORE) \
 		\( -name '*.[oas]' -o -name '*.ko' -o -name '.*.cmd' \
-		-o -name '*.ko.*' -o -name '*.su' -o -name '*.pyc' \
+		-o -name '*.ko.*' -o -name '*.su' -o -name '*.d' -o -name '*.pyc' \
 		-o -name '.*.d' -o -name '.*.tmp' -o -name '*.mod.c' \
 		-o -name '*.lex.c' -o -name '*.tab.[ch]' \
 		-o -name '*.asn1.[ch]' \
@@ -2504,6 +2591,24 @@ endif
 endif    #ifeq ($(config-targets),1)
 endif    #ifeq ($(mixed-targets),1)
 endif	# skip-makefile
+
+ifndef CONFIG_MINI_BOOT
+ifneq ($(and $(CONFIG_ARCH_BSP),$(CONFIG_DDR_TRAINING_V2)),)
+ddr_training_prepare:
+	make -C $(srctree)/drivers/ddr/vendor/boot_adaptation/uboot/cmd_bin all
+endif
+else
+ddr_training_prepare:
+endif
+
+ifndef CONFIG_MINI_BOOT
+ddr_training_clean:
+	make -C $(srctree)/drivers/ddr/vendor/boot_adaptation/uboot/cmd_bin clean
+	@if [ -f $(srctree)/drivers/ddr/vendor/boot_adaptation/uboot/cmd_bin/ddr_cmd.bin ]; \
+	then rm  $(srctree)/drivers/ddr/vendor/boot_adaptation/uboot/cmd_bin/ddr_cmd.bin; fi;
+else
+ddr_training_clean:
+endif
 
 PHONY += FORCE
 FORCE:

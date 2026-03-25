@@ -20,6 +20,11 @@ config ARM64_CRC32
 	  not be present on all ARMv8.0, but is always present on ARMv8.1 and
 	  newer.
 
+config MINI_BOOT
+        bool "Enable hisi minit uboot"
+        depends on ARCH_BSP
+	default n
+
 config COUNTER_FREQUENCY
 	int "Timer clock frequency"
 	depends on ARM64 || CPU_V7A
@@ -1347,6 +1352,10 @@ config ARCH_VEXPRESS64
 	select ENV_IS_IN_FLASH if MTD
 	imply DISTRO_DEFAULTS
 
+config ARCH_BSP
+	bool "Support vendor Platform"
+	select DM if !MINI_BOOT
+
 config TARGET_TOTAL_COMPUTE
 	bool "Support Total Compute Platform"
 	select ARM64
@@ -2271,6 +2280,8 @@ source "arch/arm/mach-tegra/Kconfig"
 
 source "arch/arm/mach-u8500/Kconfig"
 
+source "arch/arm/mach-vendor/Kconfig"
+
 source "arch/arm/mach-uniphier/Kconfig"
 
 source "arch/arm/cpu/armv7/vf610/Kconfig"
@@ -2352,4 +2363,4 @@ endmenu
 config SPL_LDSCRIPT
 	default "arch/arm/cpu/arm926ejs/mxs/u-boot-spl.lds" if (ARCH_MX23 || ARCH_MX28) && !SPL_FRAMEWORK
 	default "arch/arm/cpu/arm1136/u-boot-spl.lds" if CPU_ARM1136
-	default "arch/arm/cpu/armv8/u-boot-spl.lds" if ARM64
+	default "arch/arm/cpu/armv8/u-boot-spl.lds" if ARM64 && !ARCH_BSP

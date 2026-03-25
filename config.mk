@@ -12,6 +12,10 @@
 #  If we did not have Tegra SoCs, build system would be much simpler...)
 PLATFORM_RELFLAGS :=
 PLATFORM_CPPFLAGS :=
+ifneq ($(LLVM),)
+LDFLAGS += -maarch64elf
+LDFLAGS += -z notext
+endif
 LDFLAGS_FINAL :=
 LDFLAGS_STANDALONE :=
 OBJCOPYFLAGS :=
@@ -33,7 +37,9 @@ endif
 ifneq ($(CONFIG_SYS_SOC),)
 SOC := $(CONFIG_SYS_SOC:"%"=%)
 endif
-
+ifneq ($(CONFIG_VENDER_UBOOT_NAME),)
+VENDER_CHIP := $(CONFIG_VENDER_UBOOT_NAME:"%"=%)
+endif
 # Some architecture config.mk files need to know what CPUDIR is set to,
 # so calculate CPUDIR before including ARCH/SOC/CPU config.mk files.
 # Check if arch/$ARCH/cpu/$CPU exists, otherwise assume arch/$ARCH/cpu contains

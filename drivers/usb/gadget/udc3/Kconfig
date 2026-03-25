@@ -1,0 +1,4 @@
+config USB_VENDOR_UDC3
+	bool "Vendor USB Burning Drivers"
+	help
+	  Vendor USB Burning Drivers.

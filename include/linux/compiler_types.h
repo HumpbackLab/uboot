@@ -58,6 +58,8 @@ extern void __chk_io_ptr(const volatile void __iomem *);
 /* Attributes */
 #include <linux/compiler_attributes.h>
 
+#include <linux/kconfig.h>
+
 /* Compiler specific macros. */
 #ifdef __clang__
 #include <linux/compiler-clang.h>
@@ -141,6 +143,7 @@ struct ftrace_likely_data {
 #if !CONFIG_IS_ENABLED(OPTIMIZE_INLINING)
 #define inline inline __attribute__((__always_inline__)) __gnu_inline \
 	__inline_maybe_unused notrace
+
 #else
 #define inline inline                                    __gnu_inline \
 	__inline_maybe_unused notrace

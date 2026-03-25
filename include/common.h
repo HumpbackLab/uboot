@@ -32,4 +32,25 @@
 # include <env_internal.h>
 #endif
 
+#ifdef CONFIG_ARCH_BSP
+extern int auto_update_flag;
+
+void    dcache_enable (void);
+void    dcache_disable(void);
+
+void print_to_tool(const char *fmt, ...);
+void add_shutdown(void (*shutdown)(void));
+void do_shutdown(void);
+
+#define BOOT_MEDIA_UNKNOWN        (0)
+#define BOOT_MEDIA_UFS            (1)
+#define BOOT_MEDIA_NAND           (2)
+#define BOOT_MEDIA_SPIFLASH       (3)
+#define BOOT_MEDIA_EMMC           (4)
+
+/* get uboot start media. */
+int get_boot_media(void);
+unsigned int get_ddr_size(void);
+#endif /* CONFIG_ARCH_BSP  */
+
 #endif	/* __COMMON_H_ */

@@ -158,9 +158,9 @@ here:
 /*
  * now relocate vectors
  */
-
+#ifndef CONFIG_MINI_BOOT
 	bl	relocate_vectors
-
+#endif
 /* Set up final (full) environment */
 
 	bl	c_runtime_cpu_setup	/* we still call old routine here */

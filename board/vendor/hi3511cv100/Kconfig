@@ -1,0 +1,15 @@
+if TARGET_HI3511CV100_FAMILY
+
+config SYS_VENDOR
+	default "vendor"
+
+config SYS_SOC
+	default "hi3511cv100"
+
+config SYS_BOARD
+	default "hi3511cv100"
+
+config SYS_CONFIG_NAME
+	default "hi3511cv100"
+
+endif

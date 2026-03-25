@@ -26,6 +26,7 @@
 #include <stdarg.h>
 #include <u-boot/crc.h>
 #include <watchdog.h>
+#include "serial.h"
 
 /* Assumption - run xyzModem protocol over the console port */
 
@@ -563,6 +564,9 @@ xyzModem_stream_read (char *buf, int size, int *err)
 	      if (stat == xyzModem_eof)
 		{
 		  CYGACC_COMM_IF_PUTC (*xyz.__chan, ACK);
+#if defined(CONFIG_TARGET_HI3519DV500_FAMILY) || defined(CONFIG_TARGET_HI3516CV610_FAMILY)
+		  serial_puts("[EOT](OK)\n");
+#else
 		  ZM_DEBUG (zm_dprintf ("ACK (%d)\n", __LINE__));
 		  if (xyz.mode == xyzModem_ymodem)
 		    {
@@ -576,6 +580,7 @@ xyzModem_stream_read (char *buf, int size, int *err)
 		    }
 		  else
 		    stat = 0;
+#endif
 		  xyz.at_eof = true;
 		  break;
 		}

@@ -105,10 +105,13 @@ static void boot_fdt_reserve_region(struct lmb *lmb, uint64_t addr,
 void boot_fdt_add_mem_rsv_regions(struct lmb *lmb, void *fdt_blob)
 {
 	uint64_t addr, size;
-	int i, total, ret;
+	int i, total;
+#ifndef CONFIG_MINI_BOOT
+	int ret;
 	int nodeoffset, subnode;
 	struct fdt_resource res;
 	enum lmb_flags flags;
+#endif
 
 	if (fdt_check_header(fdt_blob) != 0)
 		return;
@@ -120,7 +123,7 @@ void boot_fdt_add_mem_rsv_regions(struct lmb *lmb, void *fdt_blob)
 			continue;
 		boot_fdt_reserve_region(lmb, addr, size, LMB_NONE);
 	}
-
+#ifndef CONFIG_MINI_BOOT
 	/* process reserved-memory */
 	nodeoffset = fdt_subnode_offset(fdt_blob, 0, "reserved-memory");
 	if (nodeoffset >= 0) {
@@ -142,6 +145,7 @@ void boot_fdt_add_mem_rsv_regions(struct lmb *lmb, void *fdt_blob)
 			subnode = fdt_next_subnode(fdt_blob, subnode);
 		}
 	}
+#endif
 }
 
 /**
@@ -260,16 +264,18 @@ int boot_relocate_fdt(struct lmb *lmb, char **of_flat_tree, ulong *of_size)
 	} else {
 		debug("## device tree at %p ... %p (len=%ld [0x%lX])\n",
 		      fdt_blob, fdt_blob + *of_size - 1, of_len, of_len);
-
+#ifndef CONFIG_MINI_BOOT
 		printf("   Loading Device Tree to %p, end %p ... ",
 		       of_start, of_start + of_len - 1);
-
+#endif
 		err = fdt_open_into(fdt_blob, of_start, of_len);
 		if (err != 0) {
 			fdt_error("fdt move failed");
 			goto error;
 		}
+#ifndef CONFIG_MINI_BOOT
 		puts("OK\n");
+#endif
 	}
 
 	*of_flat_tree = of_start;
@@ -497,7 +503,9 @@ int boot_get_fdt(int flag, int argc, char *const argv[], uint8_t arch,
 			goto no_fdt;
 		else if (ret)
 			return 1;
+#ifndef CONFIG_MINI_BOOT
 		printf("   Booting using the fdt blob at %#08lx\n", fdt_addr);
+#endif
 		fdt_blob = map_sysmem(fdt_addr, 0);
 	} else if (images->legacy_hdr_valid &&
 			image_check_type(&images->legacy_hdr_os_copy,
@@ -633,14 +641,15 @@ int image_setup_libfdt(bootm_headers_t *images, void *blob,
 		goto err;
 	}
 
+#ifndef CONFIG_MINI_BOOT
 	/* Store name of configuration node as u-boot,bootconf in /chosen node */
 	if (images->fit_uname_cfg)
 		fdt_find_and_setprop(blob, "/chosen", "u-boot,bootconf",
 					images->fit_uname_cfg,
 					strlen(images->fit_uname_cfg) + 1, 1);
-
 	/* Update ethernet nodes */
 	fdt_fixup_ethernet(blob);
+#endif
 #if CONFIG_IS_ENABLED(CMD_PSTORE)
 	/* Append PStore configuration */
 	fdt_fixup_pstore(blob);

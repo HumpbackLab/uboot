@@ -8,8 +8,13 @@
 #include <sdhci.h>
 #include <malloc.h>
 #include <asm/cache.h>
-
+#ifdef CONFIG_MMC_SDHCI_NEBULA
+void _sdhci_adma_desc(struct sdhci_adma_desc *desc,
+#elif (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+static void _sdhci_adma_desc(struct sdhci_adma_desc *desc,
+#else
 static void sdhci_adma_desc(struct sdhci_adma_desc *desc,
+#endif
 			    dma_addr_t addr, u16 len, bool end)
 {
 	u8 attr;
@@ -26,6 +31,27 @@ static void sdhci_adma_desc(struct sdhci_adma_desc *desc,
 	desc->addr_hi = upper_32_bits(addr);
 #endif
 }
+#if (defined(CONFIG_ARCH_BSP) && defined(CONFIG_BSP_SDHCI))
+static struct sdhci_adma_desc *sdhci_adma_desc(struct sdhci_adma_desc *desc,
+			    dma_addr_t addr, u16 len, bool end)
+{
+	u16 split_len;
+
+	if (((uintptr_t)addr & (SDHCI_DMA_BOUNDARY_SIZE - 1)) + len >
+		SDHCI_DMA_BOUNDARY_SIZE) {
+		split_len = SDHCI_DMA_BOUNDARY_SIZE -
+			((uintptr_t)addr & (SDHCI_DMA_BOUNDARY_SIZE - 1));
+		_sdhci_adma_desc(desc, addr, split_len, false);
+		addr += split_len;
+		len -= split_len;
+		desc++;
+	 }
+
+	 _sdhci_adma_desc(desc, addr, len, end);
+
+	 return desc;
+}
+#endif
 
 /**
  * sdhci_prepare_adma_table() - Populate the ADMA table
@@ -48,7 +74,11 @@ void sdhci_prepare_adma_table(struct sdhci_adma_desc *table,
 	int i = desc_count;
 
 	while (--i) {
+#ifdef CONFIG_ARCH_BSP
+		desc = sdhci_adma_desc(desc, addr, ADMA_MAX_LEN, false);
+#else
 		sdhci_adma_desc(desc, addr, ADMA_MAX_LEN, false);
+#endif
 		addr += ADMA_MAX_LEN;
 		trans_bytes -= ADMA_MAX_LEN;
 		desc++;
@@ -56,6 +86,9 @@ void sdhci_prepare_adma_table(struct sdhci_adma_desc *table,
 
 	sdhci_adma_desc(desc, addr, trans_bytes, true);
 
+#ifdef CONFIG_ARCH_BSP
+	desc_count += 1;
+#endif
 	flush_cache((dma_addr_t)table,
 		    ROUND(desc_count * sizeof(struct sdhci_adma_desc),
 			  ARCH_DMA_MINALIGN));
