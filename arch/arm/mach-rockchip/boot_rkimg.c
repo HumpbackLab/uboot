@@ -596,33 +596,31 @@ int rockchip_ram_read_dtb_file(void *img, void *fdt)
 		size_t size;
 		int noffset;
 #ifdef CONFIG_ROCKCHIP_RESOURCE_IMAGE
-		const char *path = "/images/resource";
-#else
-		const char *path = "/images/fdt";
+		/* Keep supporting legacy FIT images with a resource image. */
+		noffset = fdt_path_offset(img, "/images/resource");
+		if (noffset >= 0) {
+			ret = fit_image_get_data(img, noffset, &data, &size);
+			if (ret < 0)
+				return ret;
+
+			dev_desc = rockchip_get_bootdev();
+			if (!dev_desc)
+				return -ENODEV;
+
+			ret = resource_setup_ram_list(dev_desc, (void *)data);
+			if (ret) {
+				printf("resource setup failed: %d\n", ret);
+				return ret;
+			}
+
+			return rockchip_read_dtb_file((void *)fdt);
+		}
 #endif
 
-		noffset = fdt_path_offset(img, path);
+		/* Fall back to the FIT's direct DTB. */
+		noffset = fdt_path_offset(img, "/images/fdt");
 		if (noffset < 0)
 			return noffset;
-
-#ifdef CONFIG_ROCKCHIP_RESOURCE_IMAGE
-		ret = fit_image_get_data(img, noffset, &data, &size);
-		if (ret < 0)
-			return ret;
-
-		dev_desc = rockchip_get_bootdev();
-		if (!dev_desc)
-			return -ENODEV;
-
-		ret = resource_setup_ram_list(dev_desc, (void *)data);
-		if (ret) {
-			printf("resource_setup_ram_list fail, ret=%d\n", ret);
-			return ret;
-		}
-
-		return rockchip_read_dtb_file((void *)fdt);
-#else
-
 		ret = fit_image_get_data(img, noffset, &data, &size);
 		if (ret)
 			return ret;
@@ -638,7 +636,6 @@ int rockchip_ram_read_dtb_file(void *img, void *fdt)
 		printf("Load DTB from 'images/fdt'\n");
 
 		return 0;
-#endif
 	}
 #endif
 

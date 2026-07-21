@@ -1,0 +1,10 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0+
+ */
+
+#include "rk3506-u-boot.dtsi"
+
+&chosen {
+	/* Boot firmware from NOR first; leave SD available for kernel testing. */
+	u-boot,spl-boot-order = &spi_nor, &mmc;
+};
