@@ -11,6 +11,7 @@
 
 ulong fit_image_get_bootables_size(const void *fit);
 void *fit_image_load_bootables(ulong *size);
+const char *fit_image_get_config(void);
 
 int fit_image_pre_process(const void *fit);
 int fit_image_fail_process(const void *fit);

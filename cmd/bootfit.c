@@ -59,7 +59,8 @@ static void *do_boot_fit_ram(char *const argv[], ulong *data_size)
 static int do_boot_fit(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {
 	char *bootm_args[1];
-	char fit_addr[12];
+	char fit_addr[48];
+	const char *config_name;
 	ulong size;
 	void *fit;
 	int ret;
@@ -89,7 +90,12 @@ static int do_boot_fit(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 		goto out;
 
 	env_set("bootm-no-reloc", "y");
-	snprintf(fit_addr, sizeof(fit_addr), "0x%lx", (ulong)fit);
+	config_name = fit_image_get_config();
+	if (config_name)
+		snprintf(fit_addr, sizeof(fit_addr), "0x%lx#%s",
+			 (ulong)fit, config_name);
+	else
+		snprintf(fit_addr, sizeof(fit_addr), "0x%lx", (ulong)fit);
 	bootm_args[0] = fit_addr;
 
 	printf("at %s with size 0x%08lx\n", fit_addr, size);

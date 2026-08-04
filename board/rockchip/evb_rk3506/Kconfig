@@ -12,4 +12,12 @@ config SYS_CONFIG_NAME
 config BOARD_SPECIFIC_OPTIONS # dummy
 	def_bool y
 
+config POWERFIN_AUTO_RECOVERY
+	bool "PowerFin automatic SD recovery selection"
+	depends on MMC && CMD_EXT4 && CMD_FAT
+	help
+	  Select the normal FIT configuration only when the PowerFin SD card
+	  contains both layout marker files. Otherwise select the recovery FIT
+	  configuration stored in the NOR boot partition.
+
 endif

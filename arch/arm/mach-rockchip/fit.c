@@ -20,6 +20,24 @@ DECLARE_GLOBAL_DATA_PTR;
  */
 #define FIT_FDT_MAX_SIZE		SZ_4K
 
+__weak const char *board_fit_config_name(void)
+{
+	return NULL;
+}
+
+const char *fit_image_get_config(void)
+{
+	static const char *config_name;
+	static bool selected;
+
+	if (!selected) {
+		config_name = board_fit_config_name();
+		selected = true;
+	}
+
+	return config_name;
+}
+
 static int fit_is_ext_type(const void *fit)
 {
 	return fdt_totalsize(fit) < FIT_FDT_MAX_SIZE;
@@ -54,11 +72,11 @@ static int fit_sig_require_conf(const void *fit, const void *sig_blob)
 	return 0;
 }
 
-int fit_default_conf_get_node(const void *fit, const char *prop_name)
+static int fit_selected_conf_get_node(const void *fit, const char *prop_name)
 {
 	int conf_noffset;
 
-	conf_noffset = fit_conf_get_node(fit, NULL); /* NULL for default conf */
+	conf_noffset = fit_conf_get_node(fit, fit_image_get_config());
 	if (conf_noffset < 0)
 		return conf_noffset;
 
@@ -75,7 +93,7 @@ int fix_image_set_addr(const void *fit, const char *prop_name,
 	     fit_sig_require_conf(fit, gd_fdt_blob()))
 		return 0;
 
-	noffset = fit_default_conf_get_node(fit, prop_name);
+	noffset = fit_selected_conf_get_node(fit, prop_name);
 	if (noffset < 0)
 		return noffset;
 
@@ -92,7 +110,7 @@ static int fdt_image_get_offset_size(const void *fit, const char *prop_name,
 	int noffset;
 	int ret;
 
-	noffset = fit_default_conf_get_node(fit, prop_name);
+	noffset = fit_selected_conf_get_node(fit, prop_name);
 	if (noffset < 0)
 		return noffset;
 
@@ -117,7 +135,7 @@ static int fdt_image_get_load(const void *fit, const char *prop_name,
 {
 	int noffset;
 
-	noffset = fit_default_conf_get_node(fit, prop_name);
+	noffset = fit_selected_conf_get_node(fit, prop_name);
 	if (noffset < 0)
 		return noffset;
 
@@ -146,7 +164,7 @@ static void *fit_get_blob(struct blk_desc *dev_desc,
 	void *fit, *fdt;
 	int blk_num;
 
-#ifndef CONFIG_ANDROID_AB
+#if !defined(CONFIG_ANDROID_AB) && !defined(CONFIG_POWERFIN_AUTO_RECOVERY)
 	if (rockchip_get_boot_mode() == BOOT_MODE_RECOVERY)
 		part_name = PART_RECOVERY;
 #endif
@@ -194,7 +212,7 @@ static void *fit_get_blob(struct blk_desc *dev_desc,
 	if (!verify)
 		return fit;
 
-	conf_noffset = fit_conf_get_node(fit, NULL); /* NULL for default conf */
+	conf_noffset = fit_conf_get_node(fit, fit_image_get_config());
 	if (conf_noffset < 0)
 		goto fail;
 
@@ -263,7 +281,7 @@ int fit_image_pre_process(const void *fit)
 	ulong start, end;
 	size_t size;
 
-	cfg_noffset = fit_conf_get_node(fit, NULL);
+	cfg_noffset = fit_conf_get_node(fit, fit_image_get_config());
 	if (cfg_noffset < 0) {
 		printf("Could not find configuration node\n");
 		return -ENOENT;
@@ -345,7 +363,7 @@ static int fit_image_load_one(const void *fit, struct blk_desc *dev_desc,
 	if (check_hash) {
 		int hash_noffset;
 
-		noffset = fit_default_conf_get_node(fit, prop_name);
+		noffset = fit_selected_conf_get_node(fit, prop_name);
 		if (noffset < 0)
 			return noffset;
 
