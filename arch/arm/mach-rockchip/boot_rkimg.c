@@ -329,10 +329,15 @@ __weak int rockchip_dnl_key_pressed(void)
 void setup_download_mode(void)
 {
 	int vbus = 1; /* Assumed 1 in case of no rockusb */
+	bool dnl_key_pressed;
 
 	boot_devtype_init();
+	dnl_key_pressed = rockchip_dnl_key_pressed();
 
-	if (rockchip_dnl_key_pressed() || is_hotkey(HK_ROCKUSB_DNL)) {
+	if (dnl_key_pressed && IS_ENABLED(CONFIG_ROCKCHIP_DNL_KEY_RECOVERY)) {
+		printf("recovery key pressed... entering recovery mode!\n");
+		env_set("reboot_mode", "recovery-key");
+	} else if (dnl_key_pressed || is_hotkey(HK_ROCKUSB_DNL)) {
 		printf("download %skey pressed... ",
 		       is_hotkey(HK_ROCKUSB_DNL) ? "hot" : "");
 #ifdef CONFIG_CMD_ROCKUSB

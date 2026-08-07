@@ -28,10 +28,14 @@ __weak const char *board_fit_config_name(void)
 const char *fit_image_get_config(void)
 {
 	static const char *config_name;
+	static int config_boot_mode = -EINVAL;
 	static bool selected;
+	int boot_mode;
 
-	if (!selected) {
+	boot_mode = rockchip_get_boot_mode();
+	if (!selected || config_boot_mode != boot_mode) {
 		config_name = board_fit_config_name();
+		config_boot_mode = boot_mode;
 		selected = true;
 	}
 

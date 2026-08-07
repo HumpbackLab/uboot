@@ -1094,6 +1094,14 @@ config ROCKCHIP_HOTKEY
 	help
 	  Define a lot of hotkeys for debug.
 
+config ROCKCHIP_DNL_KEY_RECOVERY
+	bool "Use the physical download key for recovery"
+	help
+	  Enter recovery mode when the physical download key is pressed.
+	  Serial download hotkeys continue to enter Rockusb download mode.
+	  Enable this only on boards whose boot flow provides a recovery
+	  image or FIT configuration.
+
 config ROCKCHIP_CMD
 	string "Rockchip specific command"
 	default ""
