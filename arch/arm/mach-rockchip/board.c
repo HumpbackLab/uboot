@@ -60,6 +60,10 @@
 #include <rk_mini_dump.h>
 #endif
 
+#ifdef CONFIG_POWERFIN_AUTO_RECOVERY
+bool board_should_boot_amp(void);
+#endif
+
 #ifdef CONFIG_ARM64
 static ulong orig_images_ep;
 #endif
@@ -490,7 +494,14 @@ int board_late_init(void)
 	env_fixup();
 	soc_clk_dump();
 	cmdline_handle();
-#ifdef CONFIG_AMP
+#if defined(CONFIG_AMP) && defined(CONFIG_POWERFIN_AUTO_RECOVERY)
+	if (board_should_boot_amp()) {
+		int ret = amp_cpus_on();
+
+		if (ret)
+			printf("AMP: boot failed, ret=%d; falling back\n", ret);
+	}
+#elif defined(CONFIG_AMP)
 	amp_cpus_on();
 #endif
 	return rk_board_late_init();
@@ -1531,4 +1542,3 @@ int ft_verify_fdt(void *fdt)
 #endif
 	return 1;
 }
-
