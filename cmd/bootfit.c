@@ -15,6 +15,39 @@
 
 DECLARE_GLOBAL_DATA_PTR;
 
+#ifdef CONFIG_POWERFIN_AUTO_RECOVERY
+static void powerfin_append_fit_overlay(char *fit_addr, size_t fit_addr_size,
+					const char *overlay)
+{
+	size_t len = strlen(fit_addr);
+
+	if (len < fit_addr_size)
+		snprintf(fit_addr + len, fit_addr_size - len, "#%s", overlay);
+}
+
+static void powerfin_append_fit_overlays(char *fit_addr, size_t fit_addr_size,
+					 const char *config_name)
+{
+	const char *mode;
+
+	/* Recovery must always use its fixed, known-good device tree. */
+	if (strcmp(config_name, "conf-normal"))
+		return;
+
+	mode = env_get("powerfin_motor_mode");
+	if (mode && !strcmp(mode, "pwm")) {
+		powerfin_append_fit_overlay(fit_addr, fit_addr_size, "motor-pwm");
+		printf("PowerFin: applying motor-pwm device-tree overlay\n");
+	}
+
+	mode = env_get("powerfin_spi1_mode");
+	if (mode && !strcmp(mode, "pwm")) {
+		powerfin_append_fit_overlay(fit_addr, fit_addr_size, "spi1-pwm");
+		printf("PowerFin: applying spi1-pwm device-tree overlay\n");
+	}
+}
+#endif
+
 static void *do_boot_fit_storage(ulong *size)
 {
 	return fit_image_load_bootables(size);
@@ -59,7 +92,7 @@ static void *do_boot_fit_ram(char *const argv[], ulong *data_size)
 static int do_boot_fit(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {
 	char *bootm_args[1];
-	char fit_addr[48];
+	char fit_addr[96];
 	const char *config_name;
 	ulong size;
 	void *fit;
@@ -96,6 +129,11 @@ static int do_boot_fit(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 			 (ulong)fit, config_name);
 	else
 		snprintf(fit_addr, sizeof(fit_addr), "0x%lx", (ulong)fit);
+#ifdef CONFIG_POWERFIN_AUTO_RECOVERY
+	if (config_name)
+		powerfin_append_fit_overlays(fit_addr, sizeof(fit_addr),
+					     config_name);
+#endif
 	bootm_args[0] = fit_addr;
 
 	printf("at %s with size 0x%08lx\n", fit_addr, size);

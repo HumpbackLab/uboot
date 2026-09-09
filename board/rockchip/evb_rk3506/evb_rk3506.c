@@ -6,9 +6,12 @@
 
 #include <common.h>
 #include <dwc3-uboot.h>
+#include <environment.h>
 #include <fs.h>
 #include <boot_rkimg.h>
 #include <usb.h>
+
+DECLARE_GLOBAL_DATA_PTR;
 
 #if defined(CONFIG_POWERFIN_AUTO_RECOVERY) && !defined(CONFIG_SPL_BUILD)
 enum powerfin_boot_target {
@@ -66,4 +69,23 @@ const char *board_fit_config_name(void)
 		return "conf-recovery";
 	}
 }
+
+#ifdef CONFIG_ENV_IS_IN_SPI_FLASH
+int rk_board_late_init(void)
+{
+	int ret;
+
+	if (gd->env_valid != ENV_INVALID)
+		return 0;
+
+	printf("PowerFin: initializing redundant board configuration\n");
+	ret = env_save();
+	if (ret)
+		printf("PowerFin: failed to initialize board configuration: %d\n",
+		       ret);
+
+	/* A boardcfg write failure must not prevent booting with defaults. */
+	return 0;
+}
+#endif
 #endif

@@ -150,7 +150,8 @@ static int env_sf_save(void)
 
 	puts("done\n");
 
-	gd->env_valid = gd->env_valid == ENV_REDUND ? ENV_VALID : ENV_REDUND;
+	gd->env_valid = env_new_offset == CONFIG_ENV_OFFSET ?
+		ENV_VALID : ENV_REDUND;
 
 	printf("Valid environment: %d\n", (int)gd->env_valid);
 
@@ -202,6 +203,7 @@ static int env_sf_load(void)
 	}
 
 	if (!crc1_ok && !crc2_ok) {
+		gd->env_valid = ENV_INVALID;
 		set_default_env("!bad CRC");
 		ret = -EIO;
 		goto err_read;

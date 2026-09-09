@@ -550,7 +550,8 @@ int rockchip_read_dtb_file(void *fdt)
 
 	/* fixup/overlay */
 	rk_board_early_fdt_fixup(fdt);
-#if defined(CONFIG_ANDROID_BOOT_IMAGE) && defined(CONFIG_OF_LIBFDT_OVERLAY)
+#if defined(CONFIG_ANDROID_BOOT_IMAGE) && defined(CONFIG_CMD_DTIMG) && \
+	defined(CONFIG_OF_LIBFDT_OVERLAY)
 	android_fdt_overlay_apply((void *)fdt);
 #endif
 

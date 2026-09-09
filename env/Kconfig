@@ -523,14 +523,15 @@ config ENV_SIZE
 	help
 	  Size of the environment storage area
 
-if ENVF
 config ENV_OFFSET_REDUND
 	hex "Environment redundant(backup) offset"
+	depends on ENVF || ENV_IS_IN_SPI_FLASH
 	default ENV_OFFSET
 	help
 	  Redundant(backup) offset from the start of the device (or partition),
 	  this size must be ENV_SIZE.
 
+if ENVF
 if CMD_NAND || MTD_SPI_NAND
 config ENV_NAND_OFFSET
 	hex "Environment offset in Nand"

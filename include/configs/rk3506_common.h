@@ -20,6 +20,12 @@
 #define SDRAM_MAX_SIZE			0xc0000000
 #define CONFIG_SYS_NONCACHED_MEMORY	(1 << 20)	/* 1 MiB */
 
+#if defined(CONFIG_POWERFIN_AUTO_RECOVERY) && \
+	defined(CONFIG_ENV_IS_IN_SPI_FLASH)
+/* PowerFin boardcfg stores two 32 KiB environments in 4 KiB NOR sectors. */
+#define CONFIG_ENV_SECT_SIZE		0x1000
+#endif
+
 /* SPL */
 #define CONFIG_SPL_FRAMEWORK
 #define CONFIG_SPL_TEXT_BASE		0x03f00000
@@ -69,10 +75,19 @@
 	"kernel_addr_c=0x01100000\0"	\
 	"ramdisk_addr_r=0x01800000\0"
 
+#ifdef CONFIG_POWERFIN_AUTO_RECOVERY
+#define POWERFIN_DEVICE_SETTINGS \
+	"powerfin_motor_mode=dshot\0" \
+	"powerfin_spi1_mode=spi\0"
+#else
+#define POWERFIN_DEVICE_SETTINGS
+#endif
+
 #include <config_distro_bootcmd.h>
 
 #define CONFIG_EXTRA_ENV_SETTINGS \
 	ENV_MEM_LAYOUT_SETTINGS \
+	POWERFIN_DEVICE_SETTINGS \
 	"partitions=" PARTS_RKIMG \
 	ROCKCHIP_DEVICE_SETTINGS \
 	RKIMG_DET_BOOTDEV \
