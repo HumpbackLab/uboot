@@ -40,6 +40,13 @@ static void powerfin_append_fit_overlays(char *fit_addr, size_t fit_addr_size,
 		printf("PowerFin: applying motor-pwm device-tree overlay\n");
 	}
 
+	mode = env_get("powerfin_dshot_mode");
+	if (mode && !strcmp(mode, "normal")) {
+		powerfin_append_fit_overlay(fit_addr, fit_addr_size,
+					    "dshot-normal");
+		printf("PowerFin: applying dshot-normal device-tree overlay\n");
+	}
+
 	mode = env_get("powerfin_spi1_mode");
 	if (mode && !strcmp(mode, "pwm")) {
 		powerfin_append_fit_overlay(fit_addr, fit_addr_size, "spi1-pwm");

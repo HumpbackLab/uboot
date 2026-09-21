@@ -243,8 +243,11 @@ static int env_sf_load(void)
 	}
 
 err_read:
+	/* A DM flash device may also be the boot device; keep it active. */
+#ifndef CONFIG_DM_SPI_FLASH
 	spi_flash_free(env_flash);
 	env_flash = NULL;
+#endif
 out:
 	free(tmp_env1);
 	free(tmp_env2);
@@ -341,8 +344,11 @@ static int env_sf_load(void)
 		gd->env_valid = ENV_VALID;
 
 err_read:
+	/* A DM flash device may also be the boot device; keep it active. */
+#ifndef CONFIG_DM_SPI_FLASH
 	spi_flash_free(env_flash);
 	env_flash = NULL;
+#endif
 out:
 	free(buf);
 

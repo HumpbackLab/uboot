@@ -29,3 +29,8 @@
 		};
 	};
 };
+
+/* PowerFin uses SPI NOR; the generic NAND node shares its chip select. */
+&spi_nand {
+	status = "disabled";
+};

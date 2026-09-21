@@ -14,6 +14,7 @@
 #include <lzma/LzmaTools.h>
 #include <optee_include/OpteeClientInterface.h>
 #include <optee_include/tee_api_defines.h>
+#include <asm/arch/fit.h>
 #include <asm/arch/rk_atags.h>
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -164,7 +165,13 @@ void board_fit_image_post_process(void *fit, int node, ulong *load_addr,
 #if CONFIG_IS_ENABLED(USING_KERNEL_DTB)
 	/* Avoid overriding processed(overlay, hw-dtb, ...) kernel dtb */
 	if (fit_image_check_type(fit, node, IH_TYPE_FLATDT)) {
-		if ((gd->flags & GD_FLG_KDTB_READY) && !gd->fdt_blob_kern) {
+		int conf = fit_conf_get_node(fit, fit_image_get_config());
+		int base = conf < 0 ? conf :
+			fit_conf_get_prop_node(fit, conf, FIT_FDT_PROP);
+
+		/* Preserve overlay data; only replace the base DTB. */
+		if (node == base && (gd->flags & GD_FLG_KDTB_READY) &&
+		    !gd->fdt_blob_kern) {
 			*src_addr = (void *)gd->fdt_blob;
 			*src_len = (size_t)fdt_totalsize(gd->fdt_blob);
 		} else {

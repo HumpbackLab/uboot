@@ -78,6 +78,7 @@
 #ifdef CONFIG_POWERFIN_AUTO_RECOVERY
 #define POWERFIN_DEVICE_SETTINGS \
 	"powerfin_motor_mode=dshot\0" \
+	"powerfin_dshot_mode=bidirectional\0" \
 	"powerfin_spi1_mode=spi\0"
 #else
 #define POWERFIN_DEVICE_SETTINGS
