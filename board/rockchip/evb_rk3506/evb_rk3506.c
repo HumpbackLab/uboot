@@ -160,15 +160,10 @@ static int do_powerfin_boot(cmd_tbl_t *cmdtp, int flag, int argc,
 U_BOOT_CMD(powerfin_boot, 1, 0, do_powerfin_boot,
 	   "boot the verified PowerFin SD candidate when required", "");
 
-void powerfin_prepare_bootcmd(void)
+void powerfin_try_boot_candidate(void)
 {
-	/*
-	 * The environment is stored separately from the U-Boot image, so an
-	 * update cannot rely on CONFIG_BOOTCOMMAND replacing an older saved
-	 * bootcmd.  Keep the board-owned candidate selector in the live
-	 * environment on every boot without persisting a new environment.
-	 */
-	env_set("bootcmd", "powerfin_boot; boot_fit;");
+	/* Run independently of the separately persisted bootcmd environment. */
+	do_powerfin_boot(NULL, 0, 0, NULL);
 }
 
 enum powerfin_boot_target {
