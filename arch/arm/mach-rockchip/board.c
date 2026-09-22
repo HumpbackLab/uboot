@@ -62,6 +62,7 @@
 
 #ifdef CONFIG_POWERFIN_AUTO_RECOVERY
 bool board_should_boot_amp(void);
+void powerfin_prepare_bootcmd(void);
 #endif
 
 #ifdef CONFIG_ARM64
@@ -494,6 +495,9 @@ int board_late_init(void)
 	env_fixup();
 	soc_clk_dump();
 	cmdline_handle();
+#ifdef CONFIG_POWERFIN_AUTO_RECOVERY
+	powerfin_prepare_bootcmd();
+#endif
 #if defined(CONFIG_AMP) && defined(CONFIG_POWERFIN_AUTO_RECOVERY)
 	if (board_should_boot_amp()) {
 		int ret = amp_cpus_on();
