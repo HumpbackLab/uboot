@@ -195,16 +195,16 @@ static int do_powerfin_boot(cmd_tbl_t *cmdtp, int flag, int argc,
 	powerfin_print_sha256(ctrl.image_sha256);
 	printf("\n");
 	blocks = DIV_ROUND_UP(image_size, desc->blksz);
-	image = memalign(ARCH_DMA_MINALIGN, blocks * desc->blksz);
-	if (!image) {
-		printf("PowerFin candidate: allocation=failed\n");
-		if (ctrl.state == POWERFIN_SLOT_PROMOTING)
-			hang();
-		return CMD_RET_FAILURE;
-	}
+	/*
+	 * boot_fit registers its input as FIT_USER.  A malloc buffer belongs to
+	 * U-Boot's relocated reservation and is therefore rejected by sysmem as
+	 * an overlap.  Use the board's normal kernel loading area instead; the
+	 * RK3506 memory layout reserves it below the relocated U-Boot image.
+	 */
+	image = (char *)env_get_hex("kernel_addr_r", 0x00108000);
+	printf("PowerFin candidate: load_addr=%p\n", image);
 	if (blk_dread(desc, slot_part.start, blocks, image) != blocks) {
 		printf("PowerFin candidate: read=failed\n");
-		free(image);
 		if (ctrl.state == POWERFIN_SLOT_PROMOTING)
 			hang();
 		return CMD_RET_FAILURE;
@@ -214,7 +214,6 @@ static int do_powerfin_boot(cmd_tbl_t *cmdtp, int flag, int argc,
 		printf("PowerFin candidate: sha256=failed actual=");
 		powerfin_print_sha256(digest);
 		printf("\n");
-		free(image);
 		if (ctrl.state == POWERFIN_SLOT_PROMOTING) {
 			printf("PowerFin boot: state=Promoting NOR=untrusted halt=required\n");
 			hang();
@@ -230,7 +229,6 @@ static int do_powerfin_boot(cmd_tbl_t *cmdtp, int flag, int argc,
 	       powerfin_state_name(ctrl.state), ctrl.tries_remaining);
 	snprintf(command, sizeof(command), "boot_fit %lx", (ulong)image);
 	ret = run_command(command, 0);
-	free(image);
 	if (ret && ctrl.state == POWERFIN_SLOT_PROMOTING) {
 		printf("PowerFin boot: state=Promoting candidate-boot=failed NOR=untrusted\n");
 		hang();
