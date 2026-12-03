@@ -6,6 +6,7 @@
 #include <asm/io.h>
 #include <linux/mtd/mtd.h>
 #include <linux/bug.h>
+#include <linux/sizes.h>
 #include "fmc100.h"
 
 struct spi_nor_info *spinor_info;
@@ -33,8 +34,24 @@ __maybe_unused static struct spi_drv spi_driver_no_qe = {
  * in the release package.
  ******************************************************************************/
 
+set_read_std(0, INFINITE, 24);
+set_write_std(0, 256, 24);
+set_erase_sector_64k(0, SZ_64K, 24);
+
 static struct spi_nor_info fmc_spi_nor_info_table[] = {
 	/* name     id  id_len  chipsize(Bytes) erasesize  */
+	{
+		.name = "PY25Q128HA",
+		.id = {0x85, 0x20, 0x18},
+		.id_len = 3,
+		.chipsize = SZ_16M,
+		.erasesize = SZ_64K,
+		.addrcycle = SPI_NOR_3BYTE_ADDR_LEN,
+		.read = {&read_std(0, INFINITE, 24)},
+		.write = {&write_std(0, 256, 24)},
+		.erase = {&erase_sector_64k(0, SZ_64K, 24)},
+		.driver = &spi_driver_no_qe,
+	},
 
 	{0, {0}, 0, 0, 0, 0, {0}, {0}, {0}, NULL},
 };
