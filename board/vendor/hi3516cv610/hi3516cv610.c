@@ -5,8 +5,11 @@
  */
 #include <config.h>
 #include <common.h>
+#include <env.h>
+#include <image.h>
 #include <asm/io.h>
 #include <asm/arch/platform.h>
+#include <asm/unaligned.h>
 #include <spi_flash.h>
 #include <nand.h>
 #include <netdev.h>
@@ -321,12 +324,78 @@ static int is_auto_update(void)
 int auto_update_flag = 0;
 int bare_chip_program = 0;
 
+#if defined(CONFIG_USB_VENDOR_UDC3) && defined(CONFIG_FMC_SPI_NOR) && !defined(CONFIG_MINI_BOOT) && !defined(CONFIG_BSP_DISABLE_DOWNLOAD)
+#define NOR_RECOVERY_MARKER	0x0f0000	/* Last sector of the reserved env partition */
+#define NOR_RECOVERY_MAGIC	0x21425355	/* "USB!" in flash byte order */
+#define NOR_KERNEL_OFFSET	0x100000
+#define NOR_KERNEL_SIZE		0x400000
+#define NOR_KERNEL_ADDR		0x41000000UL
+#define ZIMAGE_MAGIC_OFFSET	0x24
+#define ZIMAGE_MAGIC		0x016f2818
+
+int check_update_button(void)
+{
+	void *fit = (void *)NOR_KERNEL_ADDR;
+	struct spi_flash *flash;
+	const void *data;
+	size_t size;
+	int conf, kernel;
+	u32 fit_size;
+
+	if (get_boot_media() != BOOT_MEDIA_SPIFLASH ||
+	    readl(REG_START_FLAG) == START_MAGIC)
+		return 0;
+
+	if (!env_get("bootcmd")) {
+		puts("Missing SPI NOR boot command\n");
+		goto recovery;
+	}
+
+	flash = spi_flash_probe(CONFIG_ENV_SPI_BUS, CONFIG_ENV_SPI_CS,
+				CONFIG_ENV_SPI_MAX_HZ, CONFIG_ENV_SPI_MODE);
+	if (!flash)
+		goto invalid;
+	if (!spi_flash_read(flash, NOR_RECOVERY_MARKER, sizeof(u32), fit) &&
+	    get_unaligned_le32(fit) == NOR_RECOVERY_MAGIC)
+		goto recovery;
+
+	if (spi_flash_read(flash, NOR_KERNEL_OFFSET, sizeof(struct fdt_header), fit) ||
+	    fdt_magic(fit) != FDT_MAGIC)
+		goto invalid;
+
+	fit_size = fdt_totalsize(fit);
+	if (fit_size < sizeof(struct fdt_header) || fit_size > NOR_KERNEL_SIZE ||
+	    spi_flash_read(flash, NOR_KERNEL_OFFSET, fit_size, fit) ||
+	    fit_check_format(fit, fit_size))
+		goto invalid;
+
+	conf = fit_conf_get_node(fit, NULL);
+	kernel = conf < 0 ? conf : fit_conf_get_prop_node(fit, conf, FIT_KERNEL_PROP);
+	if (kernel >= 0 && !fit_image_get_data(fit, kernel, &data, &size) &&
+	    size >= ZIMAGE_MAGIC_OFFSET + sizeof(u32) &&
+	    get_unaligned_le32((const u8 *)data + ZIMAGE_MAGIC_OFFSET) == ZIMAGE_MAGIC)
+		return 0;
+
+invalid:
+	puts("Invalid SPI NOR kernel FIT\n");
+recovery:
+	puts("Entering USB burn mode\n");
+	env_set("bootdelay", "-1");
+	return 1;
+}
+#endif
+
 static void set_bootloader_download_process_flag(void)
 {
 	if (readl(REG_START_FLAG) == START_MAGIC)
 		return;
 
 #ifndef CONFIG_BSP_DISABLE_DOWNLOAD
+#if defined(CONFIG_USB_VENDOR_UDC3) && defined(CONFIG_FMC_SPI_NOR) && !defined(CONFIG_MINI_BOOT)
+	/* SPI NOR recovery is selected by check_update_button(). */
+	if (get_boot_media() == BOOT_MEDIA_SPIFLASH)
+		return;
+#endif
 	/* set download flag */
 	if (uart_self_boot_check()) {
 		writel(START_MAGIC, REG_START_FLAG);

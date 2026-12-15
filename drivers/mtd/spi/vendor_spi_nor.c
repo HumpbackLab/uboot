@@ -25,7 +25,8 @@ struct spi_flash *spi_flash_probe(unsigned int bus, unsigned int cs,
 
 #ifdef CONFIG_FMC_SPI_NOR
 	spiflash = fmc100_spi_nor_probe(&spiinfo_ex);
-	spiflash->erase_size = spiinfo_ex->erasesize;
+	if (spiflash)
+		spiflash->erase_size = spiinfo_ex->erasesize;
 #endif
 
 	return spiflash;

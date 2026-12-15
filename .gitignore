@@ -1,0 +1,47 @@
+# Compiler and Kbuild intermediates
+*.o
+*.a
+*.su
+.*.cmd
+.*.d
+*.dtb
+*.dtbo
+/.tmp_*/
+
+# Generated configuration and build headers
+/.config
+/.config.old
+/.binman_stamp
+/include/config/
+/include/generated/
+/arch/*/lib/asm-offsets.s
+/lib/asm-offsets.s
+/scripts/dtc/dtc-lexer.lex.c
+/scripts/dtc/dtc-parser.tab.[ch]
+/scripts/kconfig/zconf.lex.c
+/scripts/kconfig/zconf.tab.[ch]
+
+# Linked images and maps
+/System.map
+/u-boot
+/u-boot.cfg
+/u-boot.elf
+/u-boot.map
+/u-boot.srec
+/u-boot.sym
+/u-boot.lds
+/u-boot-elf.lds
+/u-boot.bin
+/u-boot-*.bin
+/u-boot.img
+/u-boot.itb
+/SPL
+/spl/
+/tpl/
+
+# Hi3516CV610 SDK build outputs
+/board/vendor/hi3516cv610/hi3516cv610.env
+/arch/arm/cpu/armv7/hi3516cv610/hw_compressed/gzip
+/arch/arm/cpu/armv7/hi3516cv610/hw_compressed/u-boot-hi3516cv610.elf.asm
+/drivers/ddr/vendor/**/*.d
+/drivers/ddr/vendor/boot_adaptation/uboot/cmd_bin/ddr_cmd.bin
